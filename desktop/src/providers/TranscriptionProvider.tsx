@@ -48,7 +48,6 @@ interface TranscriptionContextValue {
 		settings?: any
 	}) => Promise<string>
 	updateProgress: (progress: number, phase: string) => Promise<void>
-	setSegments: (segments: any[]) => void
 	abortTranscription: () => void
 	abortTranscriptionByEntry: (entryId?: string) => boolean
 	completeTranscription: (entryId: string | null, segments: any[], processingDuration?: number) => Promise<void>
@@ -58,7 +57,6 @@ interface TranscriptionContextValue {
 	batch: BatchState | null
 	setBatch: (batch: BatchState | null) => void
 	abortRef: MutableRefObject<boolean>
-	clearTranscription: () => void
 }
 
 const TranscriptionContext = createContext<TranscriptionContextValue | null>(null)
@@ -417,12 +415,6 @@ export function TranscriptionProvider({ children }: { children: ReactNode }) {
 		}
 	}
 
-	const setSegments = (_segments: any[]) => {
-		// Legacy method - segments are now stored in history automatically
-		// This method is kept for compatibility but is a no-op
-		// console.log('setSegments called - segments are now stored in history automatically')
-	}
-
 	// Shared function to emit abort event - prevents duplicates
 	const emitAbortEvent = () => {
 		emit('abort_transcribe').catch(error => {
@@ -520,29 +512,15 @@ export function TranscriptionProvider({ children }: { children: ReactNode }) {
 		await finishTranscription(entryId, { status: 'canceled', phase: 'Canceled', ...withDuration(processingDuration) })
 	}
 
-	const clearTranscription = () => {
-		// Clear both memory and localStorage state immediately
-		const clearedState = {
-			isActive: false,
-			current: null,
-			isAborting: false,
-			isCompleting: false,
-			error: undefined
-		}
-		setTranscriptionState(clearedState)
-	}
-
 	const contextValue: TranscriptionContextValue = {
 		transcription: transcriptionState,
 		startTranscription,
 		updateProgress,
-		setSegments,
 		abortTranscription,
 		abortTranscriptionByEntry,
 		completeTranscription,
 		failTranscription,
 		cancelTranscription,
-		clearTranscription,
 		batch,
 		setBatch,
 		abortRef

@@ -5,13 +5,6 @@ export interface WhisperOptionInfo {
 	tip: string
 }
 
-export interface WhisperTip {
-	category: string
-	title: string
-	description: string
-	icon: string
-}
-
 export const whisperOptions: Record<string, WhisperOptionInfo> = {
 	temperature: {
 		name: 'Temperature',
@@ -68,39 +61,6 @@ export const whisperOptions: Record<string, WhisperOptionInfo> = {
 		tip: 'Use technical terms or names that might appear in your audio'
 	}
 }
-
-export const whisperTips: WhisperTip[] = [
-	{
-		category: 'Performance',
-		title: 'GPU Acceleration',
-		description: 'Enable GPU processing in settings for 2-5x faster transcription on supported hardware.',
-		icon: '⚡'
-	},
-	{
-		category: 'Languages',
-		title: 'Language Specification',
-		description: 'Whisper supports 100+ languages. Specifying the language improves accuracy by 10-15%.',
-		icon: '🌍'
-	},
-	{
-		category: 'Models',
-		title: 'Model Size Trade-offs',
-		description: 'Larger models (large-v3) are more accurate but slower. Choose based on your speed vs quality needs.',
-		icon: '🎯'
-	},
-	{
-		category: 'Features',
-		title: 'Word-Level Timestamps',
-		description: 'Enable word timestamps for precise subtitle timing and word-level highlighting features.',
-		icon: '⏱️'
-	},
-	{
-		category: 'Quality',
-		title: 'Temperature Settings',
-		description: 'Use temperature 0 for deterministic results, or 0.2-0.6 for more natural transcriptions.',
-		icon: '🌡️'
-	}
-]
 
 export function getModelInfo(modelPath: string | null): { name: string; size: string; description: string } {
 	if (!modelPath) {
@@ -174,31 +134,6 @@ export function getLanguageDisplayName(langCode: string): string {
 	return languageMap[langCode] || langCode.toUpperCase()
 }
 
-export function getProcessingPhases(): { phase: string; description: string; typical_duration: string }[] {
-	return [
-		{
-			phase: 'Loading Model',
-			description: 'Loading Whisper model into memory and initializing GPU if enabled',
-			typical_duration: '2-10 seconds'
-		},
-		{
-			phase: 'Audio Processing',
-			description: 'Converting audio format and extracting features for transcription',
-			typical_duration: '1-5 seconds'
-		},
-		{
-			phase: 'Transcribing',
-			description: 'Running AI inference to generate transcript from audio features',
-			typical_duration: '10-50% of audio length'
-		},
-		{
-			phase: 'Post-Processing',
-			description: 'Formatting transcript, applying timestamps, and finalizing output',
-			typical_duration: '1-3 seconds'
-		}
-	]
-}
-
 export function formatFileSize(bytes: number): string {
 	const units = ['B', 'KB', 'MB', 'GB']
 	let size = bytes
@@ -210,29 +145,4 @@ export function formatFileSize(bytes: number): string {
 	}
 	
 	return `${size.toFixed(1)} ${units[unitIndex]}`
-}
-
-export function estimateProcessingTime(
-	audioDurationSeconds: number, 
-	modelName: string, 
-	useGpu: boolean
-): string {
-	const baseMultiplier = useGpu ? 0.1 : 0.3 // GPU is roughly 3x faster
-	
-	let modelMultiplier = 1
-	if (modelName.includes('tiny')) modelMultiplier = 0.5
-	else if (modelName.includes('base')) modelMultiplier = 0.8
-	else if (modelName.includes('small')) modelMultiplier = 1.0
-	else if (modelName.includes('medium')) modelMultiplier = 1.5
-	else if (modelName.includes('large')) modelMultiplier = 2.0
-	else if (modelName.includes('turbo')) modelMultiplier = 0.6
-	
-	const estimatedSeconds = audioDurationSeconds * baseMultiplier * modelMultiplier
-	
-	if (estimatedSeconds < 60) {
-		return `~${Math.ceil(estimatedSeconds)} seconds`
-	} else {
-		const minutes = Math.ceil(estimatedSeconds / 60)
-		return `~${minutes} minute${minutes > 1 ? 's' : ''}`
-	}
 }

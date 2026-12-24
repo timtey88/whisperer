@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { ReactComponent as DownloadIcon } from '~/icons/download.svg'
 import { ReactComponent as ChevronDownIcon } from '~/icons/chevron-down.svg'
-import { ExportFormat } from './FormatSelect'
+import { ExportFormat } from '~/lib/formats'
 import { cx } from '~/lib/utils'
 
 interface DocumentExportMenuProps {
