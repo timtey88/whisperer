@@ -11,7 +11,7 @@ There is no automatic updater. Install a newer release over the old one.
 ## Transcribe a file
 
 1. Open **Settings → Manage models** and download a [model](models.md).
-2. On **Transcribe**, pick the language and choose one file.
+2. On **Transcribe**, pick the language and choose one or more files.
 3. Press **Transcribe**. The result can be copied or exported, and is kept in **History**.
 
 ## Where data is stored

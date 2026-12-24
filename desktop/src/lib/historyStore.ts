@@ -74,13 +74,42 @@ class HistoryStore {
 		}
 	}
 	
+	// Each change reads the whole list and writes it back, so changes must run one at a time
+	private lastChange: Promise<unknown> = Promise.resolve()
+
+	private change<T>(action: () => Promise<T>): Promise<T> {
+		const result = this.lastChange.then(action)
+		this.lastChange = result.catch(() => {})
+		return result
+	}
+
 	async addEntry(entry: HistoryEntry): Promise<void> {
+		return this.change(() => this.doAddEntry(entry))
+	}
+
+	async updateEntry(id: string, updates: Partial<HistoryEntry>): Promise<void> {
+		return this.change(() => this.doUpdateEntry(id, updates))
+	}
+
+	async removeEntry(id: string): Promise<void> {
+		return this.change(() => this.doRemoveEntry(id))
+	}
+
+	async clearEntries(): Promise<void> {
+		return this.change(() => this.setEntries([]))
+	}
+
+	async addSegmentAtomic(entryId: string, segment: any): Promise<void> {
+		return this.change(() => this.doAddSegment(entryId, segment))
+	}
+
+	private async doAddEntry(entry: HistoryEntry): Promise<void> {
 		const entries = await this.getEntries()
 		const newEntries = [entry, ...entries] // Add to beginning for recent-first order
 		await this.setEntries(newEntries)
 	}
 	
-	async updateEntry(id: string, updates: Partial<HistoryEntry>): Promise<void> {
+	private async doUpdateEntry(id: string, updates: Partial<HistoryEntry>): Promise<void> {
 		const entries = await this.getEntries()
 		const updatedEntries = entries.map(entry => 
 			entry.id === id ? { ...entry, ...updates } : entry
@@ -88,14 +117,10 @@ class HistoryStore {
 		await this.setEntries(updatedEntries)
 	}
 	
-	async removeEntry(id: string): Promise<void> {
+	private async doRemoveEntry(id: string): Promise<void> {
 		const entries = await this.getEntries()
 		const filteredEntries = entries.filter(entry => entry.id !== id)
 		await this.setEntries(filteredEntries)
-	}
-	
-	async clearEntries(): Promise<void> {
-		await this.setEntries([])
 	}
 	
 	async getEntry(id: string): Promise<HistoryEntry | undefined> {
@@ -103,13 +128,8 @@ class HistoryStore {
 		return entries.find(entry => entry.id === id)
 	}
 	
-	async getProcessingEntry(): Promise<HistoryEntry | undefined> {
-		const entries = await this.getEntries()
-		return entries.find(entry => entry.status === 'processing')
-	}
-
 	// Atomic segment accumulation - reads fresh from storage to prevent race conditions
-	async addSegmentAtomic(entryId: string, segment: any): Promise<void> {
+	private async doAddSegment(entryId: string, segment: any): Promise<void> {
 		await this.initialize()
 		if (!this.store) throw new Error('Store not initialized')
 

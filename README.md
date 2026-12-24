@@ -22,7 +22,7 @@ Whisperer is a desktop app that turns audio and video files into text with OpenA
 
 1. [Install the app](docs/install.md), or [build it from source](docs/building.md).
 2. Open **Settings → Manage models** and download a [model](docs/models.md).
-3. On **Transcribe**, choose a file and press **Transcribe**.
+3. On **Transcribe**, choose one or more files and press **Transcribe**.
 
 ## Documentation
 

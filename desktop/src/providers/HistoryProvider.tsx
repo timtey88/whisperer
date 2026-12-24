@@ -35,14 +35,12 @@ export interface HistoryEntry {
 
 interface HistoryContextValue {
 	history: HistoryEntry[]
-	addHistoryEntry: (entry: Omit<HistoryEntry, 'id' | 'timestamp'>) => Promise<void>
+	addHistoryEntry: (entry: Omit<HistoryEntry, 'id' | 'timestamp'>) => Promise<string>
 	updateHistoryEntry: (id: string, updates: Partial<HistoryEntry>) => Promise<void>
 	removeHistoryEntry: (id: string) => Promise<void>
 	clearHistory: () => Promise<void>
 	getHistoryEntry: (id: string) => HistoryEntry | undefined
 	getProcessingEntry: () => HistoryEntry | undefined
-	// Direct storage access for critical operations (bypasses memory cache)
-	getProcessingEntryFromStorage: () => Promise<HistoryEntry | undefined>
 	// Real-time segment method - append segments to existing array
 	addSegment: (entryId: string, segment: any) => Promise<void>
 	isLoading: boolean
@@ -109,6 +107,7 @@ export function HistoryProvider({ children }: { children: ReactNode }) {
 		try {
 			await historyStore.addEntry(newEntry)
 			setHistory(prev => [newEntry, ...prev]) // Add to beginning for recent-first order
+			return newEntry.id
 		} catch (error) {
 			console.error('Failed to add history entry:', error)
 			throw error
@@ -161,22 +160,6 @@ export function HistoryProvider({ children }: { children: ReactNode }) {
 		// 	allEntryIds: history.map(e => e.id)
 		// })
 		return processingEntry
-	}
-
-	// Direct storage access for critical operations - bypasses memory cache issues
-	const getProcessingEntryFromStorage = async () => {
-		try {
-			const processingEntry = await historyStore.getProcessingEntry()
-			// console.log('🔥 STORAGE DEBUG - getProcessingEntryFromStorage called:', {
-			// 	found: !!processingEntry,
-			// 	entryId: processingEntry?.id,
-			// 	segmentCount: processingEntry?.segments?.length || 0
-			// })
-			return processingEntry
-		} catch (error) {
-			console.error('🔥 STORAGE DEBUG - Failed to get processing entry from storage:', error)
-			return undefined
-		}
 	}
 
 	// Sequential queue processor to prevent race conditions
@@ -275,7 +258,6 @@ export function HistoryProvider({ children }: { children: ReactNode }) {
 		clearHistory,
 		getHistoryEntry,
 		getProcessingEntry,
-		getProcessingEntryFromStorage,
 		addSegment,
 		isLoading,
 		migrationStatus,

@@ -1,8 +1,9 @@
-import { ReactNode, createContext, useContext, useEffect, useRef } from 'react'
+import { MutableRefObject, ReactNode, createContext, useContext, useEffect, useRef, useState } from 'react'
 import { useLocalStorage } from 'usehooks-ts'
 import { listen, emit } from '@tauri-apps/api/event'
 import { convertFileSrc } from '@tauri-apps/api/core'
-import { useHistory } from './HistoryProvider'
+import { NamedPath } from '~/lib/utils'
+import { HistoryEntry, useHistory } from './HistoryProvider'
 
 export interface CurrentTranscription {
 	id: string
@@ -17,6 +18,18 @@ export interface CurrentTranscription {
 		modelOptions?: any
 	}
 	// Note: segments are now stored in history, not here
+}
+
+export type BatchItemStatus = 'waiting' | 'running' | 'completed' | 'failed' | 'canceled'
+
+export interface BatchItem {
+	file: NamedPath
+	status: BatchItemStatus
+}
+
+export interface BatchState {
+	items: BatchItem[]
+	running: boolean
 }
 
 interface TranscriptionState {
@@ -38,16 +51,27 @@ interface TranscriptionContextValue {
 	setSegments: (segments: any[]) => void
 	abortTranscription: () => void
 	abortTranscriptionByEntry: (entryId?: string) => boolean
-	completeTranscription: (segments?: any[], processingDuration?: number) => Promise<void>
-	failTranscription: (error: string, processingDuration?: number) => Promise<void>
-	cancelTranscription: (processingDuration?: number) => Promise<void>
+	completeTranscription: (entryId: string | null, segments: any[], processingDuration?: number) => Promise<void>
+	failTranscription: (entryId: string | null, error: string, processingDuration?: number) => Promise<void>
+	cancelTranscription: (entryId: string | null, processingDuration?: number) => Promise<void>
+	// Several files transcribed one after another. Kept here so it survives page changes
+	batch: BatchState | null
+	setBatch: (batch: BatchState | null) => void
+	abortRef: MutableRefObject<boolean>
 	clearTranscription: () => void
 }
 
 const TranscriptionContext = createContext<TranscriptionContextValue | null>(null)
 
 export function TranscriptionProvider({ children }: { children: ReactNode }) {
-	const { addHistoryEntry, updateHistoryEntry, getProcessingEntry, getProcessingEntryFromStorage, addSegment } = useHistory()
+	const { addHistoryEntry, updateHistoryEntry, getProcessingEntry, addSegment } = useHistory()
+	const [batch, setBatch] = useState<BatchState | null>(null)
+
+	// True once the user cancels. Reset when a new transcription or batch starts
+	const abortRef = useRef(false)
+
+	// History entry of the running transcription. Results are only saved to this entry
+	const activeEntryRef = useRef<{ id: string; startTime: number } | null>(null)
 	
 	// Use localStorage to persist transcription state across page navigation
 	const [transcriptionState, setTranscriptionState] = useLocalStorage<TranscriptionState>('current_transcription', {
@@ -69,7 +93,6 @@ export function TranscriptionProvider({ children }: { children: ReactNode }) {
 	const listenerCleanupRef = useRef<{
 		progressUnlisten?: () => void
 		segmentUnlisten?: () => void  
-		completionUnlisten?: () => void
 	}>({})
 
 	// Store audio duration cache for progress estimation
@@ -170,7 +193,7 @@ export function TranscriptionProvider({ children }: { children: ReactNode }) {
 	}
 
 	// Standalone function to set up listeners - called before transcription starts
-	const setupListeners = async () => {
+	const setupListeners = async (entryId: string) => {
 		// console.log('🔥 LISTENER DEBUG - Setting up event listeners BEFORE transcription starts')
 		
 		// Clean up existing listeners first
@@ -204,44 +227,16 @@ export function TranscriptionProvider({ children }: { children: ReactNode }) {
 				// 	isArray: Array.isArray(payload)
 				// })
 				
-				// Find the current processing entry using storage-based method for fresh data
-				const processingEntry = await getProcessingEntryFromStorage()
-				if (processingEntry) {
-					// console.log('🔥 SEGMENT DEBUG - Processing entry found from storage:', {
-					// 	entryId: processingEntry.id,
-					// 	currentSegmentCount: processingEntry.segments?.length || 0,
-					// 	currentSegments: processingEntry.segments?.map(s => ({ start: s.start, stop: s.stop, text: s.text.substring(0, 30) + '...' }))
-					// })
-					
-					// We await the segment addition to prevent race conditions with the progress update that follows.
-					await addSegment(processingEntry.id, payload).catch(_error => {
-						// console.error('🔥 SEGMENT DEBUG - Failed to add segment to history:', _error)
-					})
-					// console.log('🔥 SEGMENT DEBUG - Initiated addSegment for entry:', processingEntry.id)
-					
-					// Estimate progress based on segment timing since backend doesn't emit progress events
-					await estimateProgressFromSegment(payload)
-				} else {
-					console.warn('🔥 SEGMENT DEBUG - No processing entry found for new segment (from storage)')
+				// Ignore segments that arrive after this transcription ended
+				if (activeEntryRef.current?.id !== entryId) {
+					return
 				}
-			})
-
-			// Listen for transcription completion
-			listenerCleanupRef.current.completionUnlisten = await listen<any>('transcription_complete', (event) => {
-				const transcript = event.payload
-				// console.log('Received transcription_complete event:', transcript)
-				
-				const currentState = stateRef.current
-				// Calculate processing duration if we have start time
-				let processingDuration: number | undefined
-				if (currentState.current?.startTime) {
-					processingDuration = Math.round((Date.now() - currentState.current.startTime) / 1000)
-				}
-				
-				// Automatically complete the transcription
-				completeTranscription(transcript.segments, processingDuration).catch(error => {
-					console.error('Failed to auto-complete transcription from event:', error)
+				// We await the segment addition to prevent race conditions with the progress update that follows.
+				await addSegment(entryId, payload).catch(error => {
+					console.error('Failed to add segment to history:', error)
 				})
+				// Estimate progress based on segment timing since backend doesn't emit progress events
+				await estimateProgressFromSegment(payload)
 			})
 
 			// console.log('🔥 LISTENER DEBUG - All event listeners set up successfully')
@@ -256,7 +251,6 @@ export function TranscriptionProvider({ children }: { children: ReactNode }) {
 		// console.log('🔥 LISTENER DEBUG - Cleaning up event listeners')
 		listenerCleanupRef.current.progressUnlisten?.()
 		listenerCleanupRef.current.segmentUnlisten?.()
-		listenerCleanupRef.current.completionUnlisten?.()
 		listenerCleanupRef.current = {}
 	}
 
@@ -336,10 +330,7 @@ export function TranscriptionProvider({ children }: { children: ReactNode }) {
 		}
 	) => {
 		const startTime = Date.now()
-		const id = `${startTime}-${Math.random().toString(36).substr(2, 9)}`
-		
-		const newTranscription: CurrentTranscription = {
-			id,
+		const newTranscription: Omit<CurrentTranscription, 'id'> = {
 			fileName: file.fileName,
 			filePath: file.filePath,
 			progress: 0,
@@ -355,7 +346,7 @@ export function TranscriptionProvider({ children }: { children: ReactNode }) {
 			audioDurationRef.current = null
 			
 			// Add processing entry to history immediately
-			await addHistoryEntry({
+			const id = await addHistoryEntry({
 				fileName: file.fileName,
 				filePath: file.filePath,
 				status: 'processing',
@@ -369,13 +360,15 @@ export function TranscriptionProvider({ children }: { children: ReactNode }) {
 				settings: options?.settings
 			})
 
+			activeEntryRef.current = { id, startTime }
+
 			// Set up event listeners BEFORE activating transcription to catch all segments
 			// console.log('🔥 TIMING DEBUG - Setting up listeners before activating transcription')
-			await setupListeners()
+			await setupListeners(id)
 
 			updateState({
 				isActive: true,
-				current: newTranscription,
+				current: { id, ...newTranscription },
 				isAborting: false,
 				isCompleting: false,
 				error: undefined
@@ -416,21 +409,11 @@ export function TranscriptionProvider({ children }: { children: ReactNode }) {
 		})
 
 		// Now, update the history entry. This part is outside the state update to keep it clean.
-		const processingEntry = await getProcessingEntryFromStorage()
-		if (processingEntry) {
-			try {
-				await updateHistoryEntry(processingEntry.id, {
-					progress,
-					phase
-				})
-				// console.log('🔥 PROGRESS SYNC - Successfully updated history entry:', {
-				// 	entryId: processingEntry.id,
-				// 	progress,
-				// 	phase
-				// })
-			} catch (error) {
-				console.error('🔥 PROGRESS SYNC - Failed to update progress in history:', error)
-			}
+		const entryId = activeEntryRef.current?.id
+		if (entryId) {
+			await updateHistoryEntry(entryId, { progress, phase }).catch(error => {
+				console.error('Failed to update progress in history:', error)
+			})
 		}
 	}
 
@@ -448,6 +431,7 @@ export function TranscriptionProvider({ children }: { children: ReactNode }) {
 	}
 
 	const abortTranscription = () => {
+		abortRef.current = true
 		updateState({
 			isAborting: true
 		})
@@ -455,15 +439,8 @@ export function TranscriptionProvider({ children }: { children: ReactNode }) {
 		// Emit abort event to backend
 		emitAbortEvent()
 		
-		// Immediately update history entry with canceled status to prevent timing issues
-		// This ensures the entry gets marked as canceled even if backend doesn't throw an error
-		const processingEntry = getProcessingEntry()
-		if (processingEntry) {
-			const cancelDuration = Math.round((Date.now() - processingEntry.startTime) / 1000)
-			cancelTranscription(cancelDuration).catch(error => {
-				console.error('Failed to update canceled transcription in history immediately:', error)
-			})
-		}
+		// Mark the entry as canceled right away, even if the backend doesn't throw an error
+		cancelTranscription(activeEntryRef.current?.id ?? null)
 	}
 
 	// Enhanced abort function that can be called from anywhere with optional entry validation
@@ -485,154 +462,62 @@ export function TranscriptionProvider({ children }: { children: ReactNode }) {
 			return false
 		}
 		
-		// All checks passed, proceed with abort
-		updateState({
-			isAborting: true
-		})
-		
-		// Emit abort event to backend
-		emitAbortEvent()
-		
-		// Immediately update history entry with canceled status to prevent timing issues
-		// This ensures the entry gets marked as canceled even if backend doesn't throw an error
-		const processingEntry = getProcessingEntry()
-		if (processingEntry) {
-			const cancelDuration = Math.round((Date.now() - processingEntry.startTime) / 1000)
-			cancelTranscription(cancelDuration).catch(error => {
-				console.error('Failed to update canceled transcription in history immediately:', error)
-			})
-		}
-		
+		abortTranscription()
 		return true
 	}
 
-	const completeTranscription = async (segments?: any[], processingDuration?: number) => {
-		const clearState = () => {
+	// Save the final state of a transcription and make room for the next one.
+	// Does nothing if that transcription already ended, for example because it was canceled.
+	const finishTranscription = async (entryId: string | null, updates: Partial<HistoryEntry>, error?: string) => {
+		const entry = activeEntryRef.current
+		if (!entry || entry.id !== entryId) {
+			return
+		}
+		activeEntryRef.current = null
+		cleanupListeners()
+
+		const endTime = Date.now()
+		try {
+			await updateHistoryEntry(entry.id, {
+				endTime,
+				duration: Math.round((endTime - entry.startTime) / 1000),
+				...updates
+			})
+		} catch (updateError) {
+			console.error('Failed to save the transcription result in history:', updateError)
+		} finally {
 			setTranscriptionState({
 				isActive: false,
 				current: null,
 				isAborting: false,
 				isCompleting: false,
-				error: undefined
+				error
 			})
 		}
+	}
 
-		// Set isCompleting flag immediately to prevent other updates
+	const withDuration = (duration?: number) => (duration ? { duration } : {})
+
+	const completeTranscription = async (entryId: string | null, segments: any[], processingDuration?: number) => {
+		if (activeEntryRef.current?.id !== entryId) {
+			return
+		}
 		updateState({ isCompleting: true })
-
-		try {
-			const processingEntry = await getProcessingEntryFromStorage()
-
-			if (processingEntry) {
-				const endTime = Date.now()
-				const duration = processingDuration || Math.round((endTime - processingEntry.startTime) / 1000)
-				const finalSegments = segments || processingEntry.segments || []
-
-				// console.log('🔥 COMPLETION SYNC - Completing transcription for:', processingEntry.fileName)
-
-				await updateHistoryEntry(processingEntry.id, {
-					status: 'completed',
-					endTime,
-					duration,
-					progress: 100,
-					phase: 'Completed',
-					segments: finalSegments
-				})
-				
-				// console.log('🔥 COMPLETION SYNC - History entry updated successfully.')
-			} else {
-				console.warn('🔥 COMPLETION SYNC - No processing entry found to complete.')
-			}
-		} catch (error) {
-			console.error('🔥 COMPLETION SYNC - Failed to complete transcription:', error)
-		} finally {
-			// Always clear the state
-			clearState()
-		}
+		await finishTranscription(entryId, {
+			status: 'completed',
+			progress: 100,
+			phase: 'Completed',
+			segments,
+			...withDuration(processingDuration)
+		})
 	}
 
-	const failTranscription = async (error: string, processingDuration?: number) => {
-		try {
-			// console.log('🔥 FAILURE SYNC - Processing failure for transcription:', error)
-			
-			const processingEntry = getProcessingEntry()
-			if (processingEntry) {
-				const endTime = Date.now()
-				const duration = processingDuration || Math.round((endTime - processingEntry.startTime) / 1000)
-				
-				// console.log('🔥 FAILURE SYNC - Updating history entry with failed status')
-				
-				await updateHistoryEntry(processingEntry.id, {
-					status: 'failed',
-					endTime,
-					duration,
-					progress: 0,
-					phase: 'Failed',
-					error
-				})
-				
-				// console.log('🔥 FAILURE SYNC - History entry updated successfully')
-			}
-
-			// Clear both memory and localStorage state immediately
-			const clearedState = {
-				isActive: false,
-				current: null,
-				isAborting: false,
-				isCompleting: false,
-				error
-			}
-			setTranscriptionState(clearedState)
-		} catch (updateError) {
-			console.error('🔥 FAILURE SYNC - Failed to update failed transcription in history:', updateError)
-			// Still clear the state even if history update fails
-			const clearedState = {
-				isActive: false,
-				current: null,
-				isAborting: false,
-				isCompleting: false,
-				error
-			}
-			setTranscriptionState(clearedState)
-		}
+	const failTranscription = async (entryId: string | null, error: string, processingDuration?: number) => {
+		await finishTranscription(entryId, { status: 'failed', progress: 0, phase: 'Failed', error, ...withDuration(processingDuration) }, error)
 	}
 
-	const cancelTranscription = async (processingDuration?: number) => {
-		try {
-			const processingEntry = getProcessingEntry()
-			if (processingEntry) {
-				const endTime = Date.now()
-				const duration = processingDuration || Math.round((endTime - processingEntry.startTime) / 1000)
-				
-				await updateHistoryEntry(processingEntry.id, {
-					status: 'canceled',
-					endTime,
-					duration,
-					phase: 'Canceled'
-				})
-			}
-
-			// Clear both memory and localStorage state immediately
-			const clearedState = {
-				isActive: false,
-				current: null,
-				isAborting: false,
-				isCompleting: false,
-				error: undefined
-			}
-			setTranscriptionState(clearedState)
-		} catch (updateError) {
-			console.error('🔥 CANCEL SYNC - Failed to update canceled transcription in history:', updateError)
-			// Still clear the state even if history update fails
-			const clearedState = {
-				isActive: false,
-				current: null,
-				isAborting: false,
-				isCompleting: false,
-				error: undefined
-			}
-			setTranscriptionState(clearedState)
-		}
+	const cancelTranscription = async (entryId: string | null, processingDuration?: number) => {
+		await finishTranscription(entryId, { status: 'canceled', phase: 'Canceled', ...withDuration(processingDuration) })
 	}
 
 	const clearTranscription = () => {
@@ -657,7 +542,10 @@ export function TranscriptionProvider({ children }: { children: ReactNode }) {
 		completeTranscription,
 		failTranscription,
 		cancelTranscription,
-		clearTranscription
+		clearTranscription,
+		batch,
+		setBatch,
+		abortRef
 	}
 
 	return (

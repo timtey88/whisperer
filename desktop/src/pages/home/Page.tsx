@@ -10,12 +10,14 @@ import LanguageInput from '~/components/LanguageInput';
 import TextArea from '~/components/TextArea';
 import AudioInput from '~/pages/home/AudioInput';
 import AudioPlayer from './AudioPlayer';
+import BatchPanel from './BatchPanel';
 import EnhancedProgressPanel from '~/components/EnhancedProgressPanel';
 import TranscriptionSummaryPanel from '~/components/TranscriptionSummaryPanel';
 
 // Utils
 import { viewModel } from './viewModel';
 import { validateFileAndGetError } from '~/lib/utils';
+import { BatchItem } from '~/providers/TranscriptionProvider';
 
 export default function Home() {
   const vm = viewModel();
@@ -25,6 +27,11 @@ export default function Home() {
   
   // Check if transcription can proceed (valid file + models available)
   const canTranscribe = isValidFile && vm.hasModels;
+
+  // Several files are shown as a list, before, during and after transcription
+  const batchItems: BatchItem[] | null =
+    vm.batch?.items ?? (vm.files.length > 1 ? vm.files.map((file) => ({ file, status: 'waiting' as const })) : null);
+  const runningFile = vm.batch?.items.find((item) => item.status === 'running')?.file;
 
   async function showWindow() {
     const currentWindow = webviewWindow.getCurrentWebviewWindow();
@@ -58,18 +65,31 @@ export default function Home() {
         <div className="flex flex-col gap-4">
           <LanguageInput />
           
+          {/* Several files */}
+          {batchItems && (
+            <BatchPanel
+              items={batchItems}
+              loading={vm.loading}
+              finished={!!vm.batch && !vm.batch.running}
+              hasModels={vm.hasModels}
+              onSelect={vm.selectFiles}
+              onClear={vm.clearFiles}
+              onTranscribe={vm.transcribeAll}
+            />
+          )}
+
           {/* No file selected state */}
-          {vm.files.length === 0 && (
+          {!batchItems && vm.files.length === 0 && (
             <div className="mt-2">
               <div className="label">
-                <span className="label-text text-lg font-medium">Select File</span>
+                <span className="label-text text-lg font-medium">Select Files</span>
               </div>
               <AudioInput onClick={vm.selectFiles} />
             </div>
           )}
 
           {/* File selected state */}
-          {vm.files.length > 0 && (
+          {!batchItems && vm.files.length > 0 && (
             <div className="mt-2">
               <div className="space-y-4">
                 {/* File information and audio player */}
@@ -156,7 +176,7 @@ export default function Home() {
               isAborting={vm.isAborting} 
               onAbort={vm.onAbort} 
               progress={vm.progress}
-              fileName={vm.files[0]?.name}
+              fileName={runningFile?.name ?? vm.files[0]?.name}
               fileSize={vm.fileSize || undefined}
               modelPath={vm.preference.modelPath}
               modelOptions={vm.preference.modelOptions}
@@ -165,14 +185,14 @@ export default function Home() {
             />
           )}
 
-          {vm.showTranscriptionResult && vm.transcriptionResult && (
+          {!batchItems && vm.showTranscriptionResult && vm.transcriptionResult && (
             <TranscriptionSummaryPanel 
               result={vm.transcriptionResult}
               onDismiss={() => vm.setShowTranscriptionResult(false)}
             />
           )}
 
-          {(vm.segments || vm.loading) && (
+          {!batchItems && (vm.segments || vm.loading) && (
             <div className="mt-4">
               <TextArea
                 setSegments={vm.setSegments}

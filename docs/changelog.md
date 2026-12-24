@@ -1,7 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 (2026-12-24)
 
+- Transcribe several files, one after another. Choosing more than one file used to open an empty page
+- Fix canceling a transcription from the History page
+- Fix history entries being lost when two were saved at the same moment
 - Restore the deleted Whisper dependencies so the app builds again
 - Fix builds with speaker detection enabled
 - Send bug reports to the right repository

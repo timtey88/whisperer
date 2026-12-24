@@ -8,10 +8,9 @@ import * as dialog from '@tauri-apps/plugin-dialog'
 import * as fs from '@tauri-apps/plugin-fs'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { toast } from 'react-hot-toast'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation } from 'react-router-dom'
 import { useLocalStorage } from 'usehooks-ts'
 import successSound from '~/assets/success.mp3'
-import { TextFormat } from '~/components/FormatSelect'
 import * as config from '~/lib/config'
 import * as transcript from '~/lib/transcript'
 import { useConfirmExit } from '~/lib/useConfirmExit'
@@ -19,15 +18,9 @@ import { NamedPath, ls, openPath, pathToNamedPath, startKeepAwake, stopKeepAwake
 import { getX86Features } from '~/lib/x86Features'
 import { ErrorModalContext } from '~/providers/ErrorModal'
 import { useFilesContext } from '~/providers/FilesProvider'
-import { useTranscription } from '~/providers/TranscriptionProvider'
+import { BatchItem, useTranscription } from '~/providers/TranscriptionProvider'
 import { useHistory } from '~/providers/HistoryProvider'
-import { ModelOptions, usePreferenceProvider } from '~/providers/Preference'
-
-export interface BatchOptions {
-	files: NamedPath[]
-	format: TextFormat
-	modelOptions: ModelOptions
-}
+import { usePreferenceProvider } from '~/providers/Preference'
 
 export interface TranscriptionResult {
 	fileName: string
@@ -43,8 +36,7 @@ export interface TranscriptionResult {
 export function viewModel() {
 	const location = useLocation()
 	const [settingsVisible, setSettingsVisible] = useState(location.hash === '#settings')
-	const navigate = useNavigate()
-	const abortRef = useRef<boolean>(false)
+	const loadedHistoryEntryRef = useRef<string | null>(null)
 	const [segments, setSegments] = useState<transcript.Segment[] | null>(null)
 	const [audio, setAudio] = useState<HTMLAudioElement | null>(null)
 	const [fileSize, setFileSize] = useState<number | null>(null)
@@ -60,14 +52,18 @@ export function viewModel() {
 		abortTranscription,
 		completeTranscription,
 		failTranscription,
-		cancelTranscription
+		cancelTranscription,
+		batch,
+		setBatch,
+		abortRef
 	} = useTranscription()
 	const { getHistoryEntry, getProcessingEntry } = useHistory()
 	const preference = usePreferenceProvider()
 	const preferenceRef = useRef(preference)
 
 	// Use global transcription state
-	const loading = transcription.isActive
+	// A batch counts as loading in the short gaps between files too
+	const loading = transcription.isActive || !!batch?.running
 	const isAborting = transcription.isAborting
 	const progress = transcription.current?.progress ?? null
 	const currentPhase = transcription.current?.phase ?? 'Loading Model'
@@ -92,6 +88,7 @@ export function viewModel() {
 
 	function clearFiles() {
 		setFiles([])
+		setBatch(null)
 		setAudio(null)
 		setSegments(null)
 		setFileSize(null)
@@ -121,6 +118,10 @@ export function viewModel() {
 
 	useEffect(() => {
 		onFilesChanged()
+		// New files replace the list of a finished batch
+		if (files.length > 0 && batch && !batch.running) {
+			setBatch(null)
+		}
 	}, [files])
 
 
@@ -133,9 +134,11 @@ export function viewModel() {
 	useEffect(() => {
 		const loadHistoryEntry = async () => {
 			const navigationState = location.state as any
-			if (navigationState?.viewHistoryEntry) {
+			if (navigationState?.viewHistoryEntry && loadedHistoryEntryRef.current !== navigationState.viewHistoryEntry) {
 				const historyEntry = getHistoryEntry(navigationState.viewHistoryEntry)
 				if (historyEntry) {
+					// Load it once, so it doesn't replace files chosen later
+					loadedHistoryEntryRef.current = historyEntry.id
 					// console.log('Loading segments from history entry:', historyEntry.id)
 					
 					// Set the file info for the history entry
@@ -202,7 +205,6 @@ export function viewModel() {
 
 	async function onAbort() {
 		abortTranscription() // This now handles the event emission internally
-		abortRef.current = true
 	}
 
 	async function selectFiles() {
@@ -223,9 +225,6 @@ export function viewModel() {
 			}
 			setFiles(newFiles)
 
-			if (newFiles.length > 1) {
-				navigate('/batch', { state: { files: newFiles } })
-			}
 		}
 	}
 
@@ -288,9 +287,6 @@ export function viewModel() {
 			// Only set files if we have valid ones
 			if (newFiles.length > 0) {
 				setFiles(newFiles)
-				if (newFiles.length > 1) {
-					navigate('/batch', { state: { files: newFiles } })
-				}
 			} else if (invalidFiles.length > 0) {
 				// Clear any existing files if all dropped files were invalid
 				setFiles([])
@@ -343,21 +339,72 @@ export function viewModel() {
 
 
 
+	// Transcribe the chosen files one after another. Each result is saved in History
+	async function transcribeAll() {
+		const items: BatchItem[] = files.map((file) => ({ file, status: 'waiting' }))
+		const update = (index: number, status: BatchItem['status'], running = true) => {
+			items[index] = { ...items[index], status }
+			setBatch({ items: [...items], running })
+		}
+
+		abortRef.current = false
+		for (let i = 0; i < items.length && !abortRef.current; i++) {
+			update(i, 'running')
+			let status: BatchItem['status'] = 'failed'
+			try {
+				status = await transcribeFile(items[i].file.path, true)
+			} catch (error) {
+				console.error('Transcription error: ', error)
+			}
+			update(i, status)
+		}
+
+		const finished = items.map((item) => (item.status === 'waiting' ? { ...item, status: 'canceled' as const } : item))
+		setBatch({ items: finished, running: false })
+		setSegments(null)
+		if (!abortRef.current) {
+			const completed = finished.filter((item) => item.status === 'completed').length
+			const message = `${completed} of ${finished.length} files transcribed`
+			if (completed === finished.length) {
+				toast.success(message, { position: 'bottom-center' })
+			} else {
+				toast.error(message, { position: 'bottom-center' })
+			}
+			notifyFinished()
+		}
+	}
+
 	async function transcribe(path: string) {
+		abortRef.current = false
+		await transcribeFile(path, false)
+	}
+
+	// Play a sound and bring the window to the front, if enabled in Settings
+	function notifyFinished() {
+		if (preferenceRef.current.soundOnFinish) {
+			new Audio(successSound).play()
+		}
+		if (preferenceRef.current.focusOnFinish) {
+			webview.getCurrentWebviewWindow().unminimize()
+			webview.getCurrentWebviewWindow().setFocus()
+		}
+	}
+
+	async function transcribeFile(path: string, inBatch: boolean): Promise<BatchItem['status']> {
 		startKeepAwake()
 
 		setSegments(null)
 		setTranscriptTab('transcript')
 		setShowTranscriptionResult(false) // Hide any previous result
-		abortRef.current = false
 
 		// Get file information and set up result tracking
 		const fileName = await basename(path)
 		const processStartTime = performance.now()
 
 		// Start global transcription tracking
+		let entryId: string | null = null
 		try {
-			await startTranscription(
+			entryId = await startTranscription(
 				{ fileName, filePath: path },
 				{
 					modelPath: preferenceRef.current.modelPath || undefined,
@@ -406,13 +453,13 @@ export function viewModel() {
 			setShowTranscriptionResult(true)
 			
 			// Update global state
-			failTranscription(errorString, processingDuration).catch(error => {
-				console.error('Failed to update failed transcription in history:', error)
-			})
+			await failTranscription(entryId, errorString, processingDuration)
 			
 			stopKeepAwake()
-			setErrorModal?.({ log: errorString, open: true })
-			return // Exit early if validation fails
+			if (!inBatch) {
+				setErrorModal?.({ log: errorString, open: true })
+			}
+			return 'failed' // Exit early if validation fails
 		}
 
 		const modelPath = preferenceRef.current.modelPath
@@ -456,16 +503,18 @@ If this persists:
 			setShowTranscriptionResult(true)
 			
 			// Fail global transcription (this will update history and clear abort state)
-			failTranscription(userFriendlyError, processingDuration).catch(error => {
-				console.error('Failed to update failed transcription in history:', error)
-			})
+			await failTranscription(entryId, userFriendlyError, processingDuration)
 			
 			stopKeepAwake()
-			return
+			return 'failed'
 		}
 
 		// Model loaded successfully, now proceed with transcription
 		try {
+			// The user may have canceled while the model was loading
+			if (abortRef.current) {
+				throw new Error('Transcription canceled')
+			}
 			const options = {
 				path,
 				...preferenceRef.current.modelOptions,
@@ -484,6 +533,10 @@ If this persists:
 			console.info(`Transcribe took ${processingDuration} seconds.`)
 
 			setSegments(res.segments)
+			// The backend can still return a result after a late cancel
+			if (abortRef.current) {
+				throw new Error('Transcription canceled')
+			}
 			// Note: segments are now automatically stored in history by TranscriptionProvider
 			
 			// Set successful transcription result for local display
@@ -501,11 +554,12 @@ If this persists:
 			setShowTranscriptionResult(true)
 			
 			// Complete global transcription (this will update history)
-			completeTranscription(res.segments, processingDuration).catch(error => {
-				console.error('Failed to complete transcription in history:', error)
-			})
+			await completeTranscription(entryId, res.segments, processingDuration)
 			
-			toast.success(`Transcription completed in ${processingDuration} seconds`, { position: 'bottom-center' })
+			if (!inBatch) {
+				toast.success(`Transcription completed in ${processingDuration} seconds`, { position: 'bottom-center' })
+			}
+			return 'completed'
 		} catch (error) {
 			const processingDuration = Math.round((performance.now() - processStartTime) / 1000)
 			const transcriptionEndTime = Date.now()
@@ -525,9 +579,8 @@ If this persists:
 				setShowTranscriptionResult(true)
 				
 				// Cancel global transcription (this will update history)
-				cancelTranscription(processingDuration).catch(error => {
-					console.error('Failed to update canceled transcription in history:', error)
-				})
+				await cancelTranscription(entryId, processingDuration)
+				return 'canceled'
 			} else {
 				// Transcription failed - provide better error messages
 				const errorString = String(error)
@@ -575,30 +628,21 @@ If this persists:
 				setShowTranscriptionResult(true)
 				
 				// Fail global transcription (this will update history)
-				failTranscription(userFriendlyError, processingDuration).catch(error => {
-					console.error('Failed to update failed transcription in history:', error)
-				})
+				await failTranscription(entryId, userFriendlyError, processingDuration)
 				
-				stopKeepAwake()
 				console.error('Transcription error: ', error)
-				setErrorModal?.({ log: userFriendlyError, open: true })
+				if (!inBatch) {
+					setErrorModal?.({ log: userFriendlyError, open: true })
+				}
+				return 'failed'
 			}
 		} finally {
 			stopKeepAwake()
-			if (!abortRef.current) {
-				// Focus back the window and play sound
-				if (preferenceRef.current.soundOnFinish) {
-					new Audio(successSound).play()
-				}
-				if (preferenceRef.current.focusOnFinish) {
-					webview.getCurrentWebviewWindow().unminimize()
-					webview.getCurrentWebviewWindow().setFocus()
-				}
+			if (!abortRef.current && !inBatch) {
+				notifyFinished()
 			}
 		}
-
 	}
-
 
 	return {
 		transcriptTab,
@@ -621,6 +665,8 @@ If this persists:
 		segments,
 		setSegments,
 		transcribe,
+		transcribeAll,
+		batch,
 		onAbort,
 		transcriptionResult,
 		setTranscriptionResult,
