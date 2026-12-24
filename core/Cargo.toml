@@ -9,9 +9,10 @@ path = "src/lib.rs"
 
 [dependencies]
 # Fixed incorrect timestamps, better logs
-whisper-rs = { git = "https://github.com/thewh1teagle/whisper-rs.git", features = [
+# Vendored: the original fork was deleted from GitHub (see vendor/whisper-rs/VENDORED.md)
+whisper-rs = { path = "../vendor/whisper-rs", features = [
 	"whisper-cpp-tracing",
-], default-features = false, branch = "dev" }
+], default-features = false }
 serde = { version = "1.0.195", features = ["derive"] }
 num = "0.4.1"
 once_cell = "1.19.0"

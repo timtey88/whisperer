@@ -33,4 +33,5 @@ samples/**/*.txt
 
 # Temporary repository clones
 whisper-rs/
+!vendor/whisper-rs/
 eyre/

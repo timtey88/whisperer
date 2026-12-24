@@ -1,6 +1,8 @@
 [workspace]
 members = ["core", "desktop/src-tauri"]
 resolver = "2"
+# Vendored crate with its own workspace
+exclude = ["vendor/whisper-rs"]
 
 [workspace.dependencies]
 eyre = { git = "https://github.com/thewh1teagle/eyre", branch = "feat/report-serialize-backtrace", features = [

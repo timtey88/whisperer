@@ -7859,7 +7859,6 @@ dependencies = [
 [[package]]
 name = "whisper-rs"
 version = "0.13.1"
-source = "git+https://github.com/thewh1teagle/whisper-rs.git?branch=dev#a957d6ae6ef64c4b9c956f2423907c157deb3335"
 dependencies = [
  "tracing",
  "whisper-rs-sys",
@@ -7868,7 +7867,6 @@ dependencies = [
 [[package]]
 name = "whisper-rs-sys"
 version = "0.11.1"
-source = "git+https://github.com/thewh1teagle/whisper-rs.git?branch=dev#a957d6ae6ef64c4b9c956f2423907c157deb3335"
 dependencies = [
  "bindgen 0.69.5",
  "cfg-if",
