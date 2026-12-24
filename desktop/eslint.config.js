@@ -32,6 +32,7 @@ export default [
 		rules: {
 			'react/jsx-uses-react': 'off', // No need to import React in recent versions
 			'react/react-in-jsx-scope': 'off',
+			'react/prop-types': 'off', // TypeScript checks props
 		},
 	},
 	{

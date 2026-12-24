@@ -101,26 +101,13 @@ pub async fn test_python_bridge() -> Result<String> {
     }
 }
 
-/// Test diarization dependencies with HuggingFace token
+/// Check that the Python packages needed for diarization are installed.
+/// The HuggingFace token is accepted but not validated here.
 #[command]
 pub async fn test_diarization_dependencies(token: String) -> Result<bool> {
-    tracing::info!("Testing diarization dependencies with HuggingFace token");
-
-    #[cfg(feature = "diarization")]
-    {
-        // Create temporary environment with the token
-        let mut options = CoreDiarizeOptions::default();
-        options.hf_token = Some(token);
-
-        // Use the check_dependencies function from the core
-        tokio::task::spawn_blocking(move || check_dependencies(Some(options)))
-            .await
-            .map_err(|e| eyre::eyre!("Task join error: {}", e))?
-            .map(|result| matches!(result, DependencyCheck::Available))
-    }
-
-    #[cfg(not(feature = "diarization"))]
-    {
-        bail!("Diarization feature not enabled. Please build with --features diarization")
-    }
+    let _ = token;
+    tokio::task::spawn_blocking(check_dependencies)
+        .await
+        .map_err(|e| eyre::eyre!("Task join error: {}", e))?
+        .map(|check| check.dependencies_ok)
 }

@@ -1,98 +1,48 @@
-# Install notes 📝
+# Install and use
 
-## System Requirements
+## Install
 
-Windows: Version `8` or greater.
+The [latest release](https://github.com/timtey88/whisperer/releases/latest) has a `.dmg` for Macs with Apple silicon. For other systems, [build from source](building.md).
 
-macOS: Version `13.3` or greater.
+The app is not notarized by Apple, so macOS may block it the first time. If it does, try to open it once, then go to **System Settings → Privacy & Security** and choose **Open Anyway**.
 
-Linux: Tested on `ubuntu-22.04+`
+There is no automatic updater. Install a newer release over the old one.
 
-Hardware:
-No special requirement. resource usage can be customized through advanced settings in main window.
+## Transcribe a file
 
-Currenly, listening for the audio file isn't supported on `Linux`
+1. Open **Settings → Manage models** and download a [model](models.md).
+2. On **Transcribe**, pick the language and choose one file.
+3. Press **Transcribe**. The result can be copied or exported, and is kept in **History**.
 
-In addition you may need to set this environment variable before start it
+## Where data is stored
 
-```console
-export WEBKIT_DISABLE_COMPOSITING_MODE=1
+Models, settings, history and the log file are in the `whisperer` folder:
+
+| System | Folder |
+|---|---|
+| macOS | `~/Library/Application Support/whisperer` |
+| Windows | `%appdata%\whisperer` (models: `%localappdata%\whisperer`) |
+| Linux | `~/.config/whisperer` (models: `~/.local/share/whisperer`) |
+
+**Settings → Uninstall** removes this data.
+
+## Command line
+
+```bash
+/Applications/Whisperer.app/Contents/MacOS/whisperer \
+  --model ggml-tiny.bin --file audio.wav --format srt --write audio.srt
 ```
 
-## Setting Up Summarization with Ollama
+`--model` takes a full path or the name of a file in the models folder. Formats are `srt`, `vtt` and `txt`. Run with `--help` for all options.
 
-1. Install Ollama
+On a Linux server without a display, run it through `xvfb-run`.
 
-Download and install Ollama from https://ollama.com.
+## HTTP server
 
-2. Install a Model
+In builds with the `server` feature:
 
-Once installed, set up a model for summarization. For example, you can install `llama3.1` by running the following command in your terminal:
-
-```console
-ollama run llama3.1
+```bash
+/Applications/Whisperer.app/Contents/MacOS/whisperer --server --host 127.0.0.1 --port 3022
 ```
 
-3. Enable Summarization
-
-After the model is installed, open the Ollama app. Navigate to More Options and enable Summarize just before the transcription step. You can leave the settings at their default values.
-
-_Make sure to run the 'Run check` to see that it works_
-
-That's it! Summarization will now be active in Ollama.
-
-## Manual Install 🛠️
-
-`MacOS Apple silicon`: install `aarch64.dmg` file from [releases](https://github.com/thewh1teagle/vibe/releases) **Don't forget to right click and open from Applications once**
-
-`MacOS Intel`: install `x64.dmg` file from [releases](https://github.com/thewh1teagle/vibe/releases) **Don't forget to right click and open from Applications once**
-
-`Windows`: install `.exe` file from [releases](https://github.com/thewh1teagle/vibe/releases)
-
-`Linux`: install `.deb` from [releases](https://github.com/thewh1teagle/vibe/releases) (`Arch` users can use [debtap](https://aur.archlinux.org/packages/debtap))
-
-_All models available for manual install. see [Pre built models](https://github.com/thewh1teagle/vibe/releases/tag/v0.0.1)_
-
-## Offline Setup 💾
-
-Offline installation with Vibe is easy: open the app, cancel the download, and navigate to the `Customize` section within settings.
-
-_All models available for manual install. see settings or [Pre built models](https://github.com/thewh1teagle/vibe/releases/tag/v0.0.1)_
-
-## Faster transcriptions on macOS (2-3x) 🌟
-
-1. Download the matching `.mlcmodelc.zip` for your model from https://huggingface.co/ggerganov/whisper.cpp/tree/main
-
--   e.g. `ggml-medium-encoder.mlmodelc.zip` matches `ggml-medium-encoder.bin`
-
-2. Open models path from Vibe settings
-3. Drag and drop the `.mlcmodel.c` file into the models folder so that it is alongside the `.bin` file
-4. Transcribe a file, the first time you use the model it will take longer as it is compiling the model. Every subsequent time it will be faster.
-
-## Error of `msvc140.dll` not found ❌
-
-Download and install [vc_redist.x64.exe](https://aka.ms/vs/17/release/vc_redist.x64.exe)
-
-## Special link to download models in vibe
-
-You can add links to your websites for letting users download your models easily from your website directly to vibe.
-
-The URL should be like
-
-```
-vibe://download/?url=https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin?download=true
-```
-
-## Usage on linux server
-
-To use Vibe on linux server you need to install fake display
-
-```console
-sudo apt-get install xvfb -y
-Xvfb :1 -screen 0 1024x768x24 &
-export DISPLAY=1
-
-wget https://github.com/thewh1teagle/vibe/releases/download/v0.0.1/ggml-medium.bin
-wget https://github.com/thewh1teagle/vibe/raw/main/samples/single.wav
-vibe --model ggml-medium.bin --file single.wav
-```
+API documentation is then at <http://127.0.0.1:3022/docs>. Without `--host`, the server listens on all network interfaces and has no authentication.

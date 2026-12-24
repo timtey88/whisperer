@@ -27,9 +27,6 @@ mod custom_protocol;
 #[cfg(windows)]
 mod gpu_preference;
 
-#[cfg(target_os = "macos")]
-mod screen_capture_kit;
-
 use eyre::{eyre, Result};
 use tauri_plugin_window_state::StateFlags;
 
@@ -41,7 +38,6 @@ fn main() -> Result<()> {
     cli::attach_console();
 
     tauri::Builder::default()
-        .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
             tracing::debug!("{}, {argv:?}, {cwd}", app.package_info().name);
@@ -73,23 +69,18 @@ fn main() -> Result<()> {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_os::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_keepawake::init())
         .invoke_handler(tauri::generate_handler![
-            cmd::download_file,
             cmd::get_cargo_features,
             cmd::transcribe,
-            cmd::glob_files,
             cmd::download_model,
             cmd::load_model,
             cmd::get_commit_hash,
             cmd::get_cuda_version,
             cmd::get_rocm_version,
             cmd::is_avx2_enabled,
-            cmd::is_online,
-            cmd::get_path_dst,
             cmd::get_logs,
             cmd::is_diarization_available,
             cmd::open_path,
@@ -97,16 +88,10 @@ fn main() -> Result<()> {
             cmd::get_save_path,
             cmd::get_argv,
             cmd::get_models_folder,
-            cmd::get_bundled_models_folder,
-            cmd::copy_bundled_models,
             cmd::is_portable,
             cmd::check_vulkan,
-            cmd::get_logs_folder,
             cmd::show_log_path,
             cmd::show_temp_path,
-            cmd::get_ffmpeg_path,
-            cmd::ytdlp::download_audio,
-            cmd::ytdlp::get_temp_path,
             cmd::is_crashed_recently,
             cmd::rename_crash_file,
             cmd::check_model_exists,

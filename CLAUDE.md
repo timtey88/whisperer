@@ -4,128 +4,33 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Whisperer is a desktop application for transcribing audio and video files offline using OpenAI's Whisper model. It's built with:
-- **Backend**: Rust with Tauri framework
-- **Frontend**: React with TypeScript, Vite, and Tailwind CSS
-- **Core**: Rust library for audio processing and transcription
-- **Landing**: SvelteKit website
-- **Architecture**: Cross-platform desktop app with web frontend
+Whisperer is a desktop app that transcribes audio and video files offline with OpenAI's Whisper model. It is a fork of Vibe.
+- **Core** (`core/`): Rust library for audio processing and transcription, using whisper.cpp through `whisper-rs`
+- **Backend** (`desktop/src-tauri/`): Rust with Tauri 2
+- **Frontend** (`desktop/src/`): React, TypeScript, Vite, Tailwind CSS and daisyUI
 
-## Common Development Commands
+## Common Commands
 
-### Development
+Full setup, features and the release process are in `docs/building.md`.
+
 ```bash
-# Start development server (from desktop/ directory)
-bun run dev
-
-# Build the application
-bun run build
-
-# Run linting
-bun run lint
-
-# Run Tauri commands
-bun run tauri dev
-bun run tauri build
-```
-
-### Testing
-```bash
-# Test core library
-cargo test -p whisperer_core --release -- --nocapture
-
-# Test with diarization features
-cargo test -p whisperer_core --features diarization --release -- --nocapture
-
-# Test with environment variables
-export RUST_LOG=trace
-cargo test -- --nocapture
-```
-
-### Linting & Formatting
-```bash
-# Rust formatting and linting
-cargo fmt
-cargo clippy
-
-# TypeScript linting and error checking
-bun run build  # Comprehensive check for lint and compilation errors
-```
-
-### Setup & Building
-```bash
-# Install dependencies
-bun install
-
-# Execute pre-build scripts (required before building)
+# Once, from the repository root: download FFmpeg (macOS needs wget)
 bun scripts/pre_build.js
 
-# Build with GPU support options
-bun run scripts/pre_build.js --vulkan  # Vulkan support
-bun run scripts/pre_build.js --openblas --build  # CUDA support
-bun run scripts/pre_build.js --amd  # AMD support
+# From desktop/
+bun install
+bunx tauri dev                    # run the app
+bunx tauri build --bundles app    # macOS app only
+bun run build                     # type-check and build the frontend
+bun run lint
+
+# From the repository root (tests need ggml-tiny.bin there and ffmpeg on the PATH)
+cargo test -p whisperer_core --release -- --nocapture
+cargo fmt
+cargo clippy
 ```
 
-### Speaker Diarization Setup (Optional)
-Speaker diarization is available through a Python bridge using pyannote/speaker-diarization-3.1:
-
-```bash
-# Install Python dependencies
-pip install pyannote.audio torch torchaudio
-
-# Test diarization dependencies
-python3 scripts/diarize.py --check-deps
-
-# Build with diarization features
-cargo build --features diarization
-```
-
-**HuggingFace Token Setup**:
-1. **Create HuggingFace account** and go to https://huggingface.co/settings/tokens
-2. **Create new token** with **READ access** (write access not needed)
-3. **Accept user conditions** for required models:
-   - https://huggingface.co/pyannote/segmentation-3.0
-   - https://huggingface.co/pyannote/speaker-diarization-3.1
-
-**Token Configuration (choose one method)**:
-
-**Option A: .env file (recommended)**:
-```bash
-# Copy the example file
-cp .env.example .env
-
-# Edit .env and add your token:
-HUGGINGFACE_TOKEN=hf_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-```
-
-**Option B: Environment variable**:
-```bash
-# macOS/Linux
-export HUGGINGFACE_TOKEN="hf_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-
-# Windows PowerShell
-$env:HUGGINGFACE_TOKEN="hf_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-```
-
-**Option C: Pass token directly**:
-```bash
-python3 scripts/diarize.py audio.wav --token hf_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-```
-
-**Test Speaker Diarization**:
-```bash
-# Test with sample file
-python3 scripts/diarize.py samples/multi.wav --no-gpu
-
-# Test through Tauri (with dev server running)
-# Available commands: test_python_bridge, check_diarization_dependencies, run_speaker_diarization
-```
-
-**Requirements for Diarization**:
-- Python 3.8+ with pyannote.audio 3.1+
-- HuggingFace account with READ access token
-- Accepted user conditions for pyannote models
-- GPU support optional but recommended (CUDA/Metal/MPS)
+On macOS, set `FFMPEG_DIR` to `desktop/src-tauri/ffmpeg` before building.
 
 ## Development Workflow
 
@@ -260,67 +165,33 @@ git merge hotfix/critical-bug
 
 ## Architecture Overview
 
-### Project Structure
-- `core/` - Rust library containing audio processing, transcription, and configuration logic
-- `desktop/` - Main Tauri application with React frontend
-- `desktop/src-tauri/` - Tauri backend (Rust)
-- `desktop/src/` - React frontend (TypeScript)
-- `landing/` - SvelteKit marketing website
-- `docs/` - Documentation files
+### Core (`core/src/`)
+- `transcribe.rs` - Transcription with whisper.cpp
+- `audio.rs` - Finds FFmpeg and converts input to 16 kHz WAV
+- `downloader.rs` - Model downloads
+- `transcript.rs` - Transcript formatting (SRT, VTT, text, JSON)
+- `config.rs` - Transcription options
+- `diarization.rs` - Speaker detection through `scripts/diarize.py` (`diarization` feature)
 
-### Key Components
+### Backend (`desktop/src-tauri/src/`)
+- `main.rs` - Entry point, plugins and the list of commands
+- `setup.rs` - App startup and window creation
+- `cmd/mod.rs` - Commands called by the frontend; `cmd/diarization.rs` for speaker detection
+- `cli.rs` - Command line mode, used when any `--` argument is given
+- `server.rs` - HTTP API with Swagger docs at `/docs` (`server` feature)
+- `cleaner.rs` - Removes temporary files on exit, and app data on reset or uninstall
 
-**Core Library (`core/src/`)**:
-- `transcribe.rs` - Main transcription logic using whisper.cpp
-- `diarization.rs` - Speaker diarization using Python bridge (feature-gated)
-- `audio.rs` - Audio processing and device management
-- `config.rs` - Configuration management
-- `downloader.rs` - Model downloading functionality
-- `transcript.rs` - Transcript formatting and export
+### Frontend (`desktop/src/`)
+- `App.tsx` - Routes
+- `pages/` - `home`, `history`, `models`, `model-options`, `settings`
+- `components/` - Shared UI
+- `providers/` - React contexts for preferences, transcription and history
+- `lib/` - Helpers and the model list
 
-**Tauri Backend (`desktop/src-tauri/src/`)**:
-- `main.rs` - Application entry point with command handlers
-- `cmd/` - Tauri command implementations
-  - `cmd/diarization.rs` - Speaker diarization commands (feature-gated)
-- `setup.rs` - Application initialization
-- `server.rs` - HTTP API server (when enabled)
-- `cli.rs` - Command line interface
-
-**React Frontend (`desktop/src/`)**:
-- `App.tsx` - Main application component with routing
-- `pages/` - Main application pages (home, batch, setup)
-- `components/` - Reusable UI components
-- `providers/` - React context providers
-- `lib/` - Utility functions and API clients
-
-### Key Features
-- Offline transcription using Whisper models
-- Speaker diarization using pyannote/speaker-diarization-3.1 (optional)
-- Multiple export formats (SRT, VTT, TXT, HTML, PDF, JSON, DOCX)
-- GPU acceleration (CUDA, Vulkan, CoreML)
-- Batch processing
-- Real-time audio recording
-- Model management and downloading
-- Multi-language support with i18n
-- Auto-updater functionality
-
-### Development Notes
-- Uses Tauri's IPC system for frontend-backend communication
-- Speaker diarization implemented via Python subprocess bridge for compatibility
-- Implements custom protocol handling for deep links
-- Supports CLI usage with `--help` flag
-- Has HTTP API mode with Swagger docs at `/docs`
-- Includes crash reporting and logging system
-- Uses ffmpeg for audio/video processing
-
-### Build Configuration
-- Workspace-based Cargo project with optimization for release builds
-- Tauri configuration varies by platform (Windows, macOS, Linux)
-- Pre-build scripts handle dependency setup and GPU support
-- Supports portable and installer distributions
-
-### Testing Strategy
-- Core library tests focus on transcription accuracy
-- Uses sample audio files in `samples/` directory
-- Environment variables control test behavior
-- Release mode testing recommended for performance validation
+### Things to know
+- `vendor/whisper-rs` is a copy of deleted upstream repositories. Don't format or edit it; see its `VENDORED.md`.
+- Use `bun.lock` for the frontend. There is no `package-lock.json`.
+- A new backend command must be added to the list in `main.rs`; plugin permissions are in `capabilities/main.json`.
+- App data is in the `whisperer` folder of the system's app data directory.
+- Speaker detection is experimental and off by default. It needs Python with `pyannote.audio` and a HuggingFace token in `HUGGINGFACE_TOKEN` or `.env`.
+- Release workflows in `.github/workflows/` are started by hand with a tag.

@@ -9,8 +9,6 @@
   "permissions": [
     "keepawake:allow-start",
     "keepawake:allow-stop",
-    "http:default",
-    "http:allow-fetch",
     "store:allow-set",
     "store:allow-get",
     "store:allow-has",
@@ -49,7 +47,6 @@
     "dialog:allow-save",
     "dialog:allow-ask",
     "dialog:allow-message",
-    "process:allow-restart",
     "core:app:default",
     "core:app:allow-version",
     "core:app:allow-name",
@@ -100,16 +97,6 @@
       "identifier": "shell:allow-execute",
       "allow": [
         {
-          "name": "yt-dlp_macos",
-          "cmd": "$APPLOCALDATA/yt-dlp_macos",
-          "args": [
-            {
-              "validator": "\\S+"
-            }
-          ],
-          "sidecar": false
-        },
-        {
           "name": "python_diarize",
           "cmd": "python3",
           "args": [
@@ -129,7 +116,7 @@
             {
               "validator": "\\d+"
             },
-            "--max-speakers", 
+            "--max-speakers",
             {
               "validator": "\\d+"
             },
@@ -141,17 +128,6 @@
             "--check-deps"
           ],
           "sidecar": false
-        }
-      ]
-    },
-    {
-      "identifier": "http:default",
-      "allow": [
-        {
-          "url": "https://*.anthropic.*"
-        },
-        {
-          "url": "http{s}?://localhost:*/*"
         }
       ]
     }

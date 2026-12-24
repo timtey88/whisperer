@@ -1,17 +1,19 @@
 # Changelog
 
-## 2024-10-16
+## Unreleased
 
--   Add docx format
+- Restore the deleted Whisper dependencies so the app builds again
+- Fix builds with speaker detection enabled
+- Send bug reports to the right repository
+- Use `whisperer://` instead of `vibe://` for app links
+- Remove the `--diarize` command line options, which never detected speakers
+- Remove leftover recording, URL download and unused voice model files
 
-## 2024-10-14
+## 1.1.0 (2025-08-11)
 
--   Store short git commit in build.rs
+- Add transcription history
+- Remove audio recording and the microphone permission
 
-## 2024-10-12
+## 1.0.0 (2025-08-11)
 
--   Fix [#333](https://github.com/thewh1teagle/vibe/issues/333)
--   Fix [#331](https://github.com/thewh1teagle/vibe/issues/331) by apply default to release profile
--   Update lock with cargo update
--   Update to 2.6.3
--   Update bug report template
+- First release as Whisperer, a fork of [Vibe](https://github.com/thewh1teagle/vibe)

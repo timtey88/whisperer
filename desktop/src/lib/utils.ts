@@ -109,7 +109,7 @@ export async function resetApp() {
 }
 
 export async function getIssueUrl(logs: string) {
-	return `https://github.com/whisperer-dev/whisperer/issues/new?assignees=&labels=bug&projects=&template=bug_report.yaml&title=App+reports+bug+&logs=${encodeURIComponent(
+	return `https://github.com/timtey88/whisperer/issues/new?assignees=&labels=bug&projects=&template=bug_report.yaml&title=App+reports+bug+&logs=${encodeURIComponent(
 		logs
 	)}`
 }

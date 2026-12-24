@@ -1,289 +1,95 @@
-# Building
+# Build from source
 
-### Prerequisites
+## Requirements
 
-[Bun](https://bun.sh/) | [Cargo](https://www.rust-lang.org/tools/install) | [Clang](https://releases.llvm.org/download.html) | [Cmake](https://cmake.org/download/)
+- [Bun](https://bun.sh/)
+- [Rust](https://www.rust-lang.org/tools/install)
+- [CMake](https://cmake.org/download/)
+- Clang
 
-**Windows**:
+**macOS:** install Xcode or its command line tools for Clang, then:
 
-**Note** Install Clang into `C:\Program Files\LLVM` or set `LIBCLANG_PATH` env.
+```bash
+brew install cmake wget
+```
 
-`Winget` packages
+**Windows:** install LLVM into `C:\Program Files\LLVM` (or set `LIBCLANG_PATH`), then:
 
-```console
+```powershell
 winget install -e --id JernejSimoncic.Wget
 winget install -e --id 7zip.7zip
 ```
 
-**Linux**:
-
-Based on [tauri/prerequisites/#setting-up-linux](https://tauri.app/v1/guides/getting-started/prerequisites/#setting-up-linux)
-
-```console
-sudo apt-get update
-sudo apt-get install -y ffmpeg libopenblas-dev # runtime
-sudo apt-get install -y pkg-config build-essential libglib2.0-dev libgtk-3-dev libwebkit2gtk-4.1-dev clang cmake libssl-dev # tauri
-sudo apt-get install -y libavutil-dev libavformat-dev libavfilter-dev libavdevice-dev # ffmpeg
-```
-
-_Vulkan (Linux)_
-
-```console
-sudo apt-get install -y mesa-vulkan-drivers
-```
-
-_Vulkan (Windows)_
-
-**Run as admin once!!!**
-
-```console
-bun run scripts\pre_build.js --vulkan
-```
+**Linux:** the pre-build script installs the packages it needs with `apt`.
 
 ## Build
 
-Install dependencies from `desktop` folder
+Run from the repository root:
 
-```console
-bun install
-```
-
-Execute pre build scripts and follow the instructions it provide
-
-```console
+```bash
 bun scripts/pre_build.js
 ```
 
-## Build with `Nvidia` support
+This downloads FFmpeg into `desktop/src-tauri/ffmpeg` (macOS and Windows) and prints any variables to set. The download can be slow. On macOS:
 
-See [whisper.cpp#nvidia-support](https://github.com/ggerganov/whisper.cpp?tab=readme-ov-file#nvidia-gpu-support)
-
-1. Enable `cuda` feature in `Cargo.toml`
-
-2. Install [`cuda`](https://developer.nvidia.com/cuda-downloads)
-
-3. Add to `tauri.windows.conf.json`
-
-<details>
-
-<summary>tauri.windows.conf.json</summary>
-
-```json
-{
-	"bundle": {
-		"resources": {
-			"ffmpeg\\bin\\x64\\*.dll": "./",
-			"openblas\\bin\\*.dll": "./",
-			"C:\\Program Files\\NVIDIA GPU Computing Toolkit\\CUDA\\v12.5\\bin\\cudart64_*": "./",
-			"C:\\Program Files\\NVIDIA GPU Computing Toolkit\\CUDA\\v12.5\\bin\\cublas64_*": "./",
-			"C:\\Program Files\\NVIDIA GPU Computing Toolkit\\CUDA\\v12.5\\bin\\cublasLt64_*": "./"
-		}
-	}
-}
-```
-
-</details>
-
-4. Build in `Powershell`
-
-```console
-$env:CUDA_PATH = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.5"
-$env:CudaToolkitDir = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.5"
-bun run scripts/pre_build.js --openblas --build
-```
-
-## Build with `AMD` support
-
-AMD support is only available under linux environment
-
-1. Install [`rocm toolkit`](https://rocm.docs.amd.com/projects/install-on-linux/en/latest/)
-
-2. Run `bun scripts/pre_build.js --amd`
-
-3. Run
-
-```console
-export ROCM_VERSION="your rocm version"
+```bash
+export FFMPEG_DIR="$PWD/desktop/src-tauri/ffmpeg"
 cd desktop
+bun install
 bunx tauri build
 ```
 
-## Gotchas
+The result is in `target/release/bundle`. To build only the macOS app, without a `.dmg`, add `--bundles app`. For development, run `bunx tauri dev`.
 
-### On Linux cmake not find Vulkan
+The Whisper source is included in [`vendor/whisper-rs`](../vendor/whisper-rs/VENDORED.md), because the repositories it came from were deleted.
 
-Then install it from [here](https://vulkan.lunarg.com/sdk/home)
+## Optional features
 
-On Windows when run `pre_build` with `--vulkan` you may need to run it with admin rights first time thanks to vulkan recent changes...
+Add these with `bunx tauri build --features "<name>"`:
 
-On Ubuntu you may need to copy some libraries for `ffmpeg_next` library
+| Feature | Adds | Before building |
+|---|---|---|
+| `server` | HTTP server | |
+| `vulkan` | Vulkan GPU support | `bun scripts/pre_build.js --vulkan` (on Windows, run it once as administrator) |
+| `cuda` | Nvidia GPU support | Install the [CUDA toolkit](https://developer.nvidia.com/cuda-downloads) and set `CUDA_PATH` |
+| `rocm` | AMD GPU support, Linux only | Install [ROCm](https://rocm.docs.amd.com/) and set `ROCM_VERSION` |
+| `openblas` | Faster CPU transcription | `bun scripts/pre_build.js --openblas` |
+| `diarization` | Speaker detection (experimental) | See below |
 
-```console
-sudo cp -rf /usr/include/x86_64-linux-gnu/libsw* /usr/include/
-sudo cp -rf /usr/include/x86_64-linux-gnu/libav* /usr/include/
-```
+For older CPUs without AVX, set `WHISPER_NO_AVX`, `WHISPER_NO_AVX2`, `WHISPER_NO_FMA` and `WHISPER_NO_F16C` to `ON`.
 
-If the CPU failed to execute an instruction, then build with the following environment variable
+### Speaker detection
 
-```console
-WHISPER_NO_AVX = "ON"
-WHISPER_NO_AVX2 = "ON"
-WHISPER_NO_FMA = "ON"
-WHISPER_NO_F16C = "ON"
-```
+Speaker detection runs [`scripts/diarize.py`](../scripts/diarize.py) with `python3`. The app looks for the script relative to the folder it was started from, so it only works when started from the repository root.
 
-Rust analyzer failed to run on windows
+1. Install the packages: `pip install pyannote.audio torch torchaudio`
+2. Accept the conditions for [segmentation-3.0](https://huggingface.co/pyannote/segmentation-3.0) and [speaker-diarization-3.1](https://huggingface.co/pyannote/speaker-diarization-3.1).
+3. Create a HuggingFace [token](https://huggingface.co/settings/tokens) with read access. Set it as `HUGGINGFACE_TOKEN`, or put `HUGGINGFACE_TOKEN=<token>` in a `.env` file in the repository root.
+4. Test the script: `python3 scripts/diarize.py samples/multi.wav --no-gpu`
 
-1. Execute `cargo clean`
-2. Add to `settings.json`:
+## Test and lint
 
-```json
-"rust-analyzer.cargo.extraEnv": {
-	"FFMPEG_DIR": "${workspaceFolder}\\desktop\\src-tauri\\ffmpeg",
-	"OPENBLAS_PATH": "${workspaceFolder}\\desktop\\src-tauri\\openblas",
-	"LIBCLANG_PATH": "C:\\Program Files\\LLVM\\bin"
-}
-```
+The core tests need a tiny model in the repository root and `ffmpeg` on the `PATH`:
 
-3. Relaunch `VSCode`
-
-Otherwise you will get error such as `ggml_gallocr_needs_realloc: graph has different number of nodes` and it will transcribe slower.
-
-## Test
-
-```
-export RUST_LOG=trace
-cargo test -- --nocapture
-```
-
-## Test core in release mode
-
-```console
+```bash
+curl -LO https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin
 cargo test -p whisperer_core --release -- --nocapture
 ```
 
-# Lint
-
-```console
+```bash
 cargo fmt
 cargo clippy
+cd desktop && bun run lint && bun run build
 ```
 
-# Create new release
+New test audio should be 16 kHz mono:
 
-1. Increment verison in `tauri.conf.json` and commit
-2. Create new git tag and push
-
-```console
-git tag -a v<version> -m "v<version>" && git push --tags
+```bash
+ffmpeg -i in.wav -ar 16000 -ac 1 -c:a pcm_s16le out.wav
 ```
 
-It will create releases for `Windows`, `Linux`, and `macOS`
+## Release
 
-Along with `latest.json` file (used for auto updater).
-
-When `Release` action finish, it will run `Deploy landing` action
-
-and update downloads links in landing page.
-
-# Landing
-
-## Compress images
-
-```console
-bunx tinypng-go static/*.png
-```
-
-## Convert markdown to PDF
-
-```console
-go install github.com/mandolyte/mdtopdf/cmd/md2pdf@latest
-md2pdf -i landing/static/privacy_policy.md -o landing/static/privacy_policy.pdf
-```
-
-## Normalize wav file for tests
-
-```console
-ffmpeg -i file.wav -ar 16000 -ac 1 -c:a pcm_s16le normal.wav
-```
-
-## Edit PR before merge
-
-1. Install [gh cli](https://cli.github.com/)
-
-```console
-gh pr checkout <url>
-git push <fork url>
-```
-
-## Merge dev branch
-
-```console
-gh pr create # Enter defaults
-# After merge reset dev
-git checkout dev
-git reset --hard main
-git push origin dev --force
-```
-
-## Update packages
-
-```console
-bun i -D
-bunx ncu -u
-cd src-tauri
-cargo install cargo-edit
-rm -rf ../Cargo.lock
-CARGO_NET_GIT_FETCH_WITH_CLI=true
-CARGO_NET_GIT_FETCH_WITH_CLI=true cargo upgrade
-# OR
-cargo +nightly -Zunstable-options update --breaking
-```
-
-## Debug in release mode in VSCode
-
-```json
-{
-	"rust-analyzer.runnables.extraEnv": {
-		"FFMPEG_DIR": "${workspaceFolder}\\desktop\\src-tauri\\ffmpeg",
-		"OPENBLAS_PATH": "${workspaceFolder}\\desktop\\src-tauri\\openblas",
-		"LIBCLANG_PATH": "C:\\Program Files\\LLVM\\bin"
-	},
-	"rust-analyzer.runnables.extraArgs": ["--release"]
-}
-```
-
-## Test core
-
-```console
-bun run scripts/pre_build.js
-# Export env
-$env:PATH += ";$pwd\desktop\src-tauri\openblas\bin"
-cargo test --target x86_64-pc-windows-msvc --features "vulkan" -p vibe_core --release -- --nocapture
-```
-
-## Clear Github actions cache
-
-```console
-gh cache delete -a
-```
-
-## Notes
-
--   Always update crates and lock in specific commit so it will be easy to revert!!
--   Don't upgrade important crates such as tauri as long as it stable and works and there's no real need!!
-
-## Sign on Windows
-
-See [Self sign tauri on Windows](https://gist.github.com/thewh1teagle/06022cf1ec17a62949377a17c1b590bd)
-
-## Build faster in dev mode (useful in Windows)
-
-```console
-rustup nightly install
-rustup component add rustc-codegen-cranelift-preview --toolchain nightly
-# Unix
-CARGO_PROFILE_DEV_CODEGEN_BACKEND="cranelift" cargo +nightly build -Zcodegen-backend
-# Powershell
-$env:CARGO_PROFILE_DEV_CODEGEN_BACKEND="cranelift" ; cargo +nightly build -Zcodegen-backend
-```
+1. Set the same version in `desktop/package.json`, `desktop/src-tauri/Cargo.toml` and `desktop/src-tauri/tauri.conf.json`, add it to the [changelog](changelog.md), and commit.
+2. On GitHub, open **Actions → Release All Platforms → Run workflow** and enter the tag, for example `v1.2.0`. Each platform also has its own workflow.
+3. The workflow creates a pre-release. Check it, then publish it.

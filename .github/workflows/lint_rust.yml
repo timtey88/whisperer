@@ -33,7 +33,7 @@ jobs:
                   components: rustfmt
 
             - name: Run cargo fmt
-              run: cargo fmt --manifest-path Cargo.toml --all -- --check
+              run: cargo fmt -- --check # workspace members only, not vendor/
 
     clippy:
         runs-on: macos-latest

@@ -7,16 +7,16 @@
         {
             "type": "lldb",
             "request": "launch",
-            "name": "Debug unit tests in library 'vibe_core'",
+            "name": "Debug unit tests in library 'whisperer_core'",
             "cargo": {
                 "args": [
                     "test",
                     "--no-run",
                     "--lib",
-                    "--package=vibe_core"
+                    "--package=whisperer_core"
                 ],
                 "filter": {
-                    "name": "vibe_core",
+                    "name": "whisperer_core",
                     "kind": "lib"
                 }
             },
@@ -26,15 +26,15 @@
         {
             "type": "lldb",
             "request": "launch",
-            "name": "Debug executable 'vibe'",
+            "name": "Debug executable 'whisperer'",
             "cargo": {
                 "args": [
                     "build",
-                    "--bin=vibe",
-                    "--package=vibe"
+                    "--bin=whisperer",
+                    "--package=whisperer"
                 ],
                 "filter": {
-                    "name": "vibe",
+                    "name": "whisperer",
                     "kind": "bin"
                 }
             },
@@ -44,16 +44,16 @@
         {
             "type": "lldb",
             "request": "launch",
-            "name": "Debug executable 'vibe' in Release mode",
+            "name": "Debug executable 'whisperer' in Release mode",
             "cargo": {
                 "args": [
                     "build",
-                    "--bin=vibe",
-                    "--package=vibe",
+                    "--bin=whisperer",
+                    "--package=whisperer",
                     "--release"
                 ],
                 "filter": {
-                    "name": "vibe",
+                    "name": "whisperer",
                     "kind": "bin"
                 },
                 "env": {
@@ -70,16 +70,16 @@
         {
             "type": "lldb",
             "request": "launch",
-            "name": "Debug unit tests in executable 'vibe'",
+            "name": "Debug unit tests in executable 'whisperer'",
             "cargo": {
                 "args": [
                     "test",
                     "--no-run",
-                    "--bin=vibe",
-                    "--package=vibe"
+                    "--bin=whisperer",
+                    "--package=whisperer"
                 ],
                 "filter": {
-                    "name": "vibe",
+                    "name": "whisperer",
                     "kind": "bin"
                 }
             },

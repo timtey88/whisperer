@@ -46,7 +46,7 @@ pub fn is_cli_detected() -> bool {
     false
 }
 
-/// Simple program to greet a person
+/// Transcribe audio and video files offline
 #[derive(Parser, Debug)]
 #[command(version, about, long_about = None)]
 struct Args {
@@ -91,27 +91,13 @@ struct Args {
     // TODO: use possible values. confusing crate!
     format: String,
 
-    /// Format of the transcript
+    /// Output one segment per word
     #[arg(long)]
-    // TODO: use possible values. confusing crate!
     word_timestamps: bool,
 
-    /// Format of the transcript
+    /// Max characters per segment
     #[arg(long)]
-    // TODO: use possible values. confusing crate!
     max_sentence_len: Option<i32>,
-
-    /// Enable diarize (speaker labels)
-    #[arg(long)]
-    diarize: bool,
-
-    /// Path to vad model
-    #[arg(long)]
-    pub diarize_vad_model: Option<String>,
-
-    /// Path to speaker id model
-    #[arg(long)]
-    diarize_speaker_id_model: Option<String>,
 
     /// Run http server
     #[cfg_attr(feature = "server", clap(long))]
@@ -171,8 +157,7 @@ pub async fn run(app_handle: &AppHandle) -> Result<()> {
     #[cfg(target_os = "macos")]
     crate::dock::set_dock_visible(false);
 
-    #[allow(unused_mut)]
-    let mut args = Args::parse();
+    let args = Args::parse();
 
     // Handle prepare uninstall flag
     if args.prepare_uninstall {
@@ -195,15 +180,6 @@ pub async fn run(app_handle: &AppHandle) -> Result<()> {
                 process::exit(1);
             }
         }
-    }
-
-    if args.diarize && args.diarize_vad_model.is_none() {
-        panic!("Please provide model path with --diarize-vad-model")
-    }
-    if args.diarize {
-        args.word_timestamps = true;
-        args.max_sentence_len = Some(24);
-        args.format = "json".into();
     }
 
     #[cfg(feature = "server")]

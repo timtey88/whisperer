@@ -1,27 +1,41 @@
 <p align="center">
-  <a target="blank" href="https://github.com/timtey88/whisperer">
-    <img width="96px" alt="Whisperer logo" src="./design/logo.png" />
-  </a>
+  <img width="96" alt="Whisperer logo" src="./design/logo.png" />
 </p>
 
-<h1 align="center">Whisperer - Transcribe on your own!</h1>
+<h1 align="center">Whisperer</h1>
 
-# Privacy Policy 🔒
+<p align="center">Transcribe audio and video on your own computer, fully offline.</p>
 
-Your privacy is important to us. Whisperer is designed with privacy as a core principle - all transcription happens completely offline on your device, and no data ever leaves your machine.
+Whisperer is a desktop app that turns audio and video files into text with OpenAI's Whisper model. Transcription runs on your device, so your files are never uploaded. The app only needs the internet to download a model.
 
-# Credits
+## Features
 
-Thanks for [tauri.app](https://tauri.app/) for making the best apps framework I ever seen
+- Transcribe common audio and video formats
+- Export as SRT, VTT, TXT, HTML, PDF, DOCX or JSON
+- Browse and reopen past transcriptions in History
+- Download and manage Whisper models in the app
+- GPU acceleration: Metal and Core ML on macOS, Vulkan or CUDA on Windows and Linux
+- Command line and optional HTTP server
+- Experimental speaker detection in custom builds
 
-Thanks for [wang-bin/avbuild](https://github.com/wang-bin/avbuild) for pre built `ffmpeg`
+## Get started
 
-Thanks for [github.com/whisper.cpp](https://github.com/ggerganov/whisper.cpp) for outstanding interface for the AI model.
+1. [Install the app](docs/install.md), or [build it from source](docs/building.md).
+2. Open **Settings → Manage models** and download a [model](docs/models.md).
+3. On **Transcribe**, choose a file and press **Transcribe**.
 
-Thanks for [openai.com](https://openai.com/) for their amazing [Whisper model](https://openai.com/research/whisper)
+## Documentation
 
-Thanks for [github.com](https://github.com/) for their support in open source projects, providing infastructure completely free.
+- [Install and use](docs/install.md)
+- [Models](docs/models.md)
+- [Build from source](docs/building.md)
+- [Troubleshooting](docs/debug.md)
+- [Changelog](docs/changelog.md)
 
-This is a fork of [vibe](https://github.com/thewh1teagle/vibe) with added transcription features.
+## Credits
 
-And for all the amazing open source frameworks and libraries which this project uses...
+Whisperer is a fork of [Vibe](https://github.com/thewh1teagle/vibe) by thewh1teagle. It is built with [Whisper](https://github.com/openai/whisper), [whisper.cpp](https://github.com/ggml-org/whisper.cpp), [whisper-rs](https://github.com/tazz4843/whisper-rs), [Tauri](https://tauri.app/) and FFmpeg builds from [avbuild](https://github.com/wang-bin/avbuild).
+
+## License
+
+[MIT](LICENSE)

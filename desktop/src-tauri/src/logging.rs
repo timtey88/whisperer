@@ -1,7 +1,11 @@
 use eyre::{Context, Result};
 use std::env;
 use std::sync::Arc;
-use std::{fs::OpenOptions, path::PathBuf, io::{BufRead, BufReader}};
+use std::{
+    fs::OpenOptions,
+    io::{BufRead, BufReader},
+    path::PathBuf,
+};
 use tauri::{AppHandle, Manager, Wry};
 use tauri_plugin_store::Store;
 use tracing_subscriber::{layer::SubscriberExt, EnvFilter, Layer, Registry};
@@ -15,11 +19,7 @@ pub fn get_log_path(app: &AppHandle) -> Result<PathBuf> {
         app.path().app_config_dir()?
     };
 
-    let log_filename = format!(
-        "{}{}",
-        config::LOG_FILENAME_PREFIX,
-        config::LOG_FILENAME_SUFFIX
-    );
+    let log_filename = format!("{}{}", config::LOG_FILENAME_PREFIX, config::LOG_FILENAME_SUFFIX);
     let log_path = config_path.join(log_filename);
 
     Ok(log_path)
@@ -42,31 +42,31 @@ fn truncate_log_if_needed(log_path: &PathBuf) -> Result<()> {
     let file = std::fs::File::open(log_path)?;
     let reader = BufReader::new(file);
     let lines: Vec<String> = reader.lines().collect::<Result<Vec<_>, std::io::Error>>()?;
-    
+
     let lines_len = lines.len();
     let keep_lines = lines_len / 2; // Keep last 50% of lines
     let kept_content = lines.into_iter().skip(lines_len - keep_lines).collect::<Vec<_>>().join("\n");
-    
+
     // Write truncated content back
     std::fs::write(log_path, kept_content + "\n")?;
-    
+
     Ok(())
 }
 
 pub fn setup_logging(app: &AppHandle, _store: Arc<Store<Wry>>) -> Result<()> {
     let rust_log = env::var("RUST_LOG").unwrap_or_else(|_| config::DEFAULT_LOG_DIRECTIVE.to_owned());
-    
+
     // Create separate filter instances for console and file
     // Console: ERROR only to keep terminal clean for production
     let console_filter = EnvFilter::new("ERROR");
     // File: Comprehensive logging for debugging
     let file_filter = EnvFilter::new(&rust_log);
-    
+
     let path = get_log_path(app)?;
-    
+
     // Check and truncate log file if it's too large
     truncate_log_if_needed(&path)?;
-    
+
     let file = OpenOptions::new()
         .create(true)
         .append(true)

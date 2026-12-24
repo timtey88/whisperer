@@ -1,24 +1,8 @@
-use chrono::Local;
 use eyre::{Context, ContextCompat, Result};
-use rand::distributions::Alphanumeric;
-use rand::Rng;
 use std::env;
 use std::path::PathBuf;
 
 use crate::cmd::{get_commit_hash, get_cuda_version, get_x86_features};
-
-pub fn get_local_time() -> String {
-    let now = Local::now();
-    now.format("%Y-%m-%d %H-%M-%S").to_string()
-}
-
-pub fn random_string(length: usize) -> String {
-    rand::thread_rng()
-        .sample_iter(&Alphanumeric)
-        .take(length)
-        .map(char::from)
-        .collect()
-}
 
 pub fn get_current_dir() -> Result<PathBuf> {
     let current_dir = env::current_exe().context("current_dir")?;
@@ -62,7 +46,7 @@ pub fn get_app_info() -> String {
 
 pub fn get_issue_url(logs: String) -> String {
     let extra_info = get_app_info();
-    format!("https://github.com/whisperer-dev/whisperer/issues/new?assignees=&labels=bug&projects=&template=bug_report.yaml&title=App+reports+bug&logs={}", urlencoding::encode(&format!("{}\n\n{}", extra_info, &logs)))
+    format!("https://github.com/timtey88/whisperer/issues/new?assignees=&labels=bug&projects=&template=bug_report.yaml&title=App+reports+bug&logs={}", urlencoding::encode(&format!("{}\n\n{}", extra_info, &logs)))
 }
 
 pub trait LogError<T> {

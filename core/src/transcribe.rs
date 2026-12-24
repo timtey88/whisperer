@@ -157,8 +157,6 @@ fn setup_params(options: &TranscribeOptions) -> FullParams {
 
 #[derive(Debug, Clone)]
 pub struct DiarizeOptions {
-    pub segment_model_path: String,
-    pub embedding_model_path: String,
     pub threshold: f32,
     pub max_speakers: usize,
 }

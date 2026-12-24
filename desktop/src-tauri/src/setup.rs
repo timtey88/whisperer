@@ -47,7 +47,6 @@ pub fn setup(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     }
     crate::logging::setup_logging(app.handle(), store).unwrap();
     crate::cleaner::clean_old_files().log_error();
-    crate::cleaner::clean_updater_files().log_error();
     // Crash handler
 
     let _handler = crash_handler::CrashHandler::attach(unsafe {

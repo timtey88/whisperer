@@ -156,11 +156,11 @@ export function viewModel() {
 			})
 			
 			if (result) {
-				await ask('✅ Token and dependencies test successful! Diarization is ready to use.', { 
+				await ask('✅ Python dependencies are installed. The token itself was not checked.', { 
 					title: 'Test Successful' 
 				})
 			} else {
-				await ask('❌ Test failed. Please check your token and ensure dependencies are installed.', { 
+				await ask('❌ Test failed. Please make sure the Python dependencies are installed.', { 
 					title: 'Test Failed' 
 				})
 			}

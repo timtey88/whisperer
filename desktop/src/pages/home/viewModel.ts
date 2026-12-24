@@ -46,7 +46,6 @@ export function viewModel() {
 	const navigate = useNavigate()
 	const abortRef = useRef<boolean>(false)
 	const [segments, setSegments] = useState<transcript.Segment[] | null>(null)
-	const [summarizeSegments, setSummarizeSegments] = useState<transcript.Segment[] | null>(null)
 	const [audio, setAudio] = useState<HTMLAudioElement | null>(null)
 	const [fileSize, setFileSize] = useState<number | null>(null)
 	const [audioDuration] = useState<number | null>(null)
@@ -95,7 +94,6 @@ export function viewModel() {
 		setFiles([])
 		setAudio(null)
 		setSegments(null)
-		setSummarizeSegments(null)
 		setFileSize(null)
 		setTranscriptionResult(null)
 		setShowTranscriptionResult(false)
@@ -349,7 +347,6 @@ export function viewModel() {
 		startKeepAwake()
 
 		setSegments(null)
-		setSummarizeSegments(null)
 		setTranscriptTab('transcript')
 		setShowTranscriptionResult(false) // Hide any previous result
 		abortRef.current = false
@@ -606,8 +603,6 @@ If this persists:
 	return {
 		transcriptTab,
 		setTranscriptTab,
-		summarizeSegments,
-		setSummarizeSegments,
 		preference: preference,
 		openPath,
 		selectFiles,

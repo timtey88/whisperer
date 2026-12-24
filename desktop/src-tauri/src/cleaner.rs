@@ -5,7 +5,6 @@ use std::path::PathBuf;
 use tauri::Manager;
 use whisperer_core::get_whisperer_temp_folder;
 
-
 pub fn clean_old_files() -> Result<()> {
     let current_temp_dir = get_whisperer_temp_folder();
     let temp_dir = std::env::temp_dir();
@@ -54,32 +53,6 @@ pub fn clean_all_temp_folders() -> Result<()> {
     Ok(())
 }
 
-pub fn clean_updater_files() -> Result<()> {
-    let current_temp_dir = get_whisperer_temp_folder();
-    let temp_dir = std::env::temp_dir();
-    let temp_dir = temp_dir.to_str().unwrap_or_default();
-    // Remove suffix
-    let temp_dir = temp_dir.strip_suffix('/').unwrap_or(temp_dir);
-    let temp_dir = temp_dir.strip_suffix('\\').unwrap_or(temp_dir);
-    let pattern = format!("{}/whisperer*-updater*", temp_dir);
-
-    let mut cleaned_count = 0;
-    for path in glob::glob(&pattern)? {
-        let path = path?;
-        if path == current_temp_dir {
-            continue;
-        }
-        if path.is_dir() && std::fs::remove_dir_all(&path).is_ok() {
-            cleaned_count += 1;
-        }
-    }
-
-    if cleaned_count > 0 {
-        tracing::debug!("Cleaned {} old updater directories", cleaned_count);
-    }
-    Ok(())
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CleanupSettings {
     pub clean_logs: bool,
@@ -120,7 +93,7 @@ impl CleanupSettings {
     pub fn app_reset_profile() -> Self {
         Self {
             clean_logs: true,
-            clean_models: false,         // Preserve models on reset
+            clean_models: false,          // Preserve models on reset
             clean_compiled_models: false, // Preserve compiled models on reset
         }
     }

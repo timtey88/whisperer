@@ -1,55 +1,39 @@
-name: Bug Report
-description: File a bug report
-title: "[Title here. keep it short]"
-labels: ["bug"]
-assignees:
-    - octocat
+name: Bug report
+description: Report a problem
+labels: ['bug']
 body:
     - type: markdown
       attributes:
           value: |
-              Thanks for taking the time to fill out this bug report!
-              One second before you create, search if it's already reported [issues](https://github.com/thewh1teagle/vibe/issues?q=is:issue+label:bug+)
-
-              Please, if possible, just open settings in vibe, and click 'Report Bug'
-              This way I'll get all the relevant info required
-
-              If not reported, if possible please check [Debug.md](https://github.com/thewh1teagle/vibe/blob/main/docs/debug.md) and add comments with more info.
-
+              Please check the [existing issues](https://github.com/timtey88/whisperer/issues) and the [troubleshooting guide](https://github.com/timtey88/whisperer/blob/production/docs/debug.md) first.
     - type: textarea
       id: what-happened
       attributes:
           label: What happened?
-          description: Also tell us, what did you expect to happen?
-          placeholder: Tell us what you see!
-          value: "A bug happened!"
+          description: Also tell us what you expected to happen.
       validations:
           required: true
     - type: textarea
       id: steps-to-reproduce
       attributes:
           label: Steps to reproduce
-          description: Also tell us, what did you expect to happen?
-          placeholder: Tell us what you see!
           value: |
-              1. step one...
-              2. step two...
+              1.
+              2.
       validations:
           required: true
     - type: dropdown
-      id: browsers
+      id: os
       attributes:
-          label: What OS are you seeing the problem on?
+          label: Operating system
           multiple: true
           options:
-              - Window
+              - macOS
+              - Windows
               - Linux
-              - MacOS
     - type: textarea
       id: logs
       attributes:
-          label: Relevant log output
-          description: |
-              Please copy and paste any relevant log output. This will be automatically formatted into code, so no need for backticks.
-
+          label: Log output
+          description: Paste any relevant log output. It is formatted as code automatically.
           render: shell

@@ -1,7 +1,7 @@
 use crate::config::STORE_FILENAME;
 use crate::setup::ModelContext;
 use crate::utils::{get_current_dir, LogError};
-use eyre::{bail, eyre, Context, ContextCompat, OptionExt, Result};
+use eyre::{bail, eyre, Context, ContextCompat, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -20,27 +20,8 @@ use tokio::sync::Mutex;
 use whisperer_core::get_whisperer_temp_folder;
 use whisperer_core::transcript::Segment;
 use whisperer_core::transcript::Transcript;
-pub mod audio;
 #[cfg(feature = "diarization")]
 pub mod diarization;
-pub mod ytdlp;
-
-/// Return true if there's internet connection
-/// timeout in ms
-#[tauri::command]
-pub async fn is_online(timeout: Option<u64>) -> Result<bool> {
-    let timeout = std::time::Duration::from_millis(timeout.unwrap_or(2000));
-    let targets = ["1.1.1.1:80", "1.1.1.1:53", "8.8.8.8:53", "8.8.8.8:80"];
-
-    let tasks = targets.iter().map(|addr| async move {
-        tokio::time::timeout(timeout, tokio::net::TcpStream::connect(addr))
-            .await
-            .map(|res| res.is_ok())
-            .unwrap_or(false)
-    });
-
-    Ok(futures::future::join_all(tasks).await.into_iter().any(|res| res))
-}
 
 // Static variable to track last logged progress percentage
 static LAST_LOGGED_PROGRESS: AtomicU8 = AtomicU8::new(255); // 255 = uninitialized
@@ -408,55 +389,6 @@ pub async fn download_model(app_handle: tauri::AppHandle, url: String, path: Str
     }
 }
 
-#[tauri::command]
-pub fn get_ffmpeg_path() -> String {
-    whisperer_core::audio::find_ffmpeg_path()
-        .map(|p| p.to_str().unwrap().to_string())
-        .unwrap_or_default()
-}
-
-#[tauri::command]
-pub async fn download_file(app_handle: tauri::AppHandle, url: String, path: String) -> Result<()> {
-    let mut downloader = whisperer_core::downloader::Downloader::new();
-    tracing::debug!("Download file invoked! with path {}", path);
-
-    let abort_atomic = Arc::new(AtomicBool::new(false));
-    let abort_atomic_c = abort_atomic.clone();
-
-    let app_handle_c = app_handle.clone();
-
-    // allow abort download
-    let app_handle_d = app_handle_c.clone();
-    app_handle.listen("abort_download", move |_| {
-        tracing::info!("🚫 File download cancellation requested by user");
-        set_progress_bar(&app_handle_d, None).log_error();
-        abort_atomic_c.store(true, Ordering::Relaxed);
-    });
-
-    let download_progress_callback = {
-        let app_handle = app_handle.clone();
-        let abort_atomic = abort_atomic.clone();
-
-        move |current: u64, total: u64| {
-            let app_handle = app_handle.clone();
-
-            // Update progress in background
-            tauri::async_runtime::spawn(async move {
-                if let Some(window) = app_handle.get_webview_window("main") {
-                    if let Err(e) = window.emit("download_progress", (current, total)) {
-                        tracing::error!("Failed to emit download progress: {}", e);
-                    }
-                }
-            });
-            // Return the abort signal immediately
-            abort_atomic.load(Ordering::Relaxed)
-        }
-    };
-
-    downloader.download(&url, path.into(), download_progress_callback).await?;
-    Ok(())
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DiarizeOptions {
     threshold: f32,
@@ -502,39 +434,6 @@ impl FfmpegOptions {
 }
 
 #[tauri::command]
-pub async fn glob_files(folder: String, patterns: Vec<String>, recursive: bool) -> Vec<String> {
-    let mut files = Vec::new();
-
-    // Construct the search pattern based on the recursive flag
-    let search_pattern = if recursive {
-        format!("{}/**/*", folder) // Recursive search
-    } else {
-        format!("{}/*", folder) // Non-recursive search (only in the folder)
-    };
-
-    match glob::glob(&search_pattern) {
-        Ok(paths) => {
-            for entry in paths.filter_map(Result::ok) {
-                if entry.is_file() {
-                    if let Some(file_name) = entry.file_name().and_then(|n| n.to_str()) {
-                        if patterns.iter().any(|p| file_name.ends_with(p)) {
-                            if let Ok(path_str) = entry.into_os_string().into_string() {
-                                files.push(path_str);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        Err(e) => {
-            eprintln!("Failed to read pattern {}: {}", search_pattern, e);
-        }
-    }
-
-    files
-}
-
-#[tauri::command]
 pub async fn transcribe(
     app_handle: tauri::AppHandle,
     options: whisperer_core::config::TranscribeOptions,
@@ -570,7 +469,6 @@ pub async fn transcribe(
     let abort_callback = move || abort_atomic.load(Ordering::Relaxed);
 
     let app_handle_c = app_handle.clone();
-    let app_handle_c1 = app_handle.clone();
     let progress_callback = move |progress: i32| {
         let _ = set_progress_bar(&app_handle, Some(progress.into()));
     };
@@ -579,20 +477,7 @@ pub async fn transcribe(
 
     let mut core_diarize_options = None;
     if diarize_options.enabled {
-        let embedding_model_path = get_models_folder(app_handle_c1.clone())?
-            .join(crate::config::EMBEDDING_MODEL_FILENAME)
-            .to_str()
-            .ok_or_eyre("tostr")?
-            .to_string();
-
-        let segment_model_path = get_models_folder(app_handle_c1.clone())?
-            .join(crate::config::SEGMENT_MODEL_FILENAME)
-            .to_str()
-            .ok_or_eyre("tostr")?
-            .to_string();
         core_diarize_options = Some(whisperer_core::transcribe::DiarizeOptions {
-            embedding_model_path,
-            segment_model_path,
             max_speakers: diarize_options.max_speakers,
             threshold: diarize_options.threshold,
         });
@@ -612,10 +497,10 @@ pub async fn transcribe(
     }));
 
     let _ = set_progress_bar(&app_handle_c, None);
-    
+
     // Check if cancellation was requested to provide appropriate logging
     let was_cancelled = abort_atomic_check.load(Ordering::Relaxed);
-    
+
     match unwind_result {
         Err(error) => {
             if !was_cancelled {
@@ -641,27 +526,6 @@ pub async fn transcribe(
             }
         }
     }
-}
-
-#[tauri::command]
-pub fn get_path_dst(src: String, suffix: String) -> Result<String> {
-    let src = PathBuf::from(src);
-    let src_filename = src.file_name().context("filename")?.to_str().context("stostr")?;
-    let src_name = src
-        .file_stem()
-        .map(|name| name.to_str().context("tosstr"))
-        .unwrap_or(Ok(src_filename))?;
-
-    let parent = src.parent().context("parent")?;
-    let mut dst_path = parent.join(format!("{}{}", src_name, suffix));
-
-    // Ensure we don't overwrite existing file
-    let mut counter = 1;
-    while dst_path.exists() {
-        dst_path = parent.join(format!("{} ({}){}", src_name, counter, suffix));
-        counter += 1;
-    }
-    Ok(dst_path.to_str().context("tostr")?.into())
 }
 
 #[tauri::command]
@@ -818,16 +682,6 @@ pub fn check_vulkan() -> Result<()> {
 }
 
 #[tauri::command]
-pub fn get_logs_folder(app_handle: tauri::AppHandle) -> Result<PathBuf> {
-    let config_path = if is_portable() {
-        get_current_dir()?
-    } else {
-        app_handle.path().app_config_dir()?
-    };
-    Ok(config_path)
-}
-
-#[tauri::command]
 pub async fn show_log_path(app_handle: tauri::AppHandle) -> Result<()> {
     let log_path = crate::logging::get_log_path(&app_handle)?;
     if log_path.exists() {
@@ -859,41 +713,6 @@ pub fn get_models_folder(app_handle: tauri::AppHandle) -> Result<PathBuf> {
     }
     let path = app_handle.path().app_local_data_dir().context("Can't get data directory")?;
     Ok(path)
-}
-
-#[tauri::command]
-pub fn get_bundled_models_folder(app_handle: tauri::AppHandle) -> Result<PathBuf> {
-    let resource_path = app_handle.path().resource_dir().context("Can't get resource directory")?;
-    let bundled_models_path = resource_path.join("models");
-    Ok(bundled_models_path)
-}
-
-#[tauri::command]
-pub async fn copy_bundled_models(app_handle: tauri::AppHandle) -> Result<()> {
-    let bundled_folder = get_bundled_models_folder(app_handle.clone())?;
-    let models_folder = get_models_folder(app_handle)?;
-
-    // Ensure models folder exists
-    std::fs::create_dir_all(&models_folder)?;
-
-    let embedding_src = bundled_folder.join(crate::config::EMBEDDING_MODEL_FILENAME);
-    let segment_src = bundled_folder.join(crate::config::SEGMENT_MODEL_FILENAME);
-
-    let embedding_dst = models_folder.join(crate::config::EMBEDDING_MODEL_FILENAME);
-    let segment_dst = models_folder.join(crate::config::SEGMENT_MODEL_FILENAME);
-
-    // Copy files if they exist in bundled resources and don't exist in user folder
-    if embedding_src.exists() && !embedding_dst.exists() {
-        std::fs::copy(&embedding_src, &embedding_dst)?;
-        tracing::debug!("Copied bundled embedding model to {}", embedding_dst.display());
-    }
-
-    if segment_src.exists() && !segment_dst.exists() {
-        std::fs::copy(&segment_src, &segment_dst)?;
-        tracing::debug!("Copied bundled segment model to {}", segment_dst.display());
-    }
-
-    Ok(())
 }
 
 #[tauri::command]
@@ -1131,4 +950,3 @@ fn find_recommended_device(devices: &[GpuDevice]) -> i32 {
     // Fallback to first device (usually index 0)
     0
 }
-

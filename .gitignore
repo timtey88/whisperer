@@ -1,6 +1,5 @@
 *.wav
 *.opus
-!src/audio/test_audio.wav
 *.srt
 *.vtt
 *.dll
@@ -25,13 +24,6 @@ node_modules/
 .DS_Store
 venv/
 *.bin
-# Only ignore onnx files in user data directories, not bundled models
-# *.onnx  # Commented out to allow bundled models in desktop/src-tauri/models/
 *.pfx
 *trace*.log
 samples/**/*.txt
-
-# Temporary repository clones
-whisper-rs/
-!vendor/whisper-rs/
-eyre/
