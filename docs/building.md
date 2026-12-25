@@ -91,5 +91,6 @@ ffmpeg -i in.wav -ar 16000 -ac 1 -c:a pcm_s16le out.wav
 ## Release
 
 1. Set the same version in `desktop/package.json`, `desktop/src-tauri/Cargo.toml` and `desktop/src-tauri/tauri.conf.json`, add it to the [changelog](changelog.md), and commit.
-2. On GitHub, open **Actions → Release All Platforms → Run workflow** and enter the tag, for example `v1.2.0`. Each platform also has its own workflow.
-3. The workflow creates a pre-release. Check it, then publish it.
+2. [Build](#build) on each platform you release for, since Tauri builds for the system it runs on. The published builds include the HTTP server: `bunx tauri build --features "server"`.
+3. Push the commit, then create a pre-release with the installers from `target/release/bundle`, for example `gh release create v1.2.0 --prerelease --title v1.2.0 <files>`.
+4. Check the pre-release, then publish it.

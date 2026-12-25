@@ -6,7 +6,6 @@
 		"bradlc.vscode-tailwindcss", // Provides Tailwind CSS IntelliSense
 		"dbaeumer.vscode-eslint", // Integrates ESLint JavaScript into VS Code
 		"esbenp.prettier-vscode", // Code formatter using prettier,
-		"tamasfe.even-better-toml", // Toml used in cargo files
-		"github.vscode-github-actions" // Github actions control
+		"tamasfe.even-better-toml" // Toml used in cargo files
 	]
 }

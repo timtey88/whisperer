@@ -76,4 +76,4 @@ All work happens on `main`. Tag releases with semantic versions, such as `v1.2.0
 - A new backend command must be added to the list in `main.rs`; plugin permissions are in `capabilities/main.json`.
 - App data is in the `whisperer` folder of the system's app data directory.
 - Speaker detection is experimental and off by default. It needs Python with `pyannote.audio` and a HuggingFace token in `HUGGINGFACE_TOKEN` or `.env`.
-- Release workflows in `.github/workflows/` are started by hand with a tag.
+- Checks and releases run locally; there are no GitHub Actions workflows. See `docs/building.md`.

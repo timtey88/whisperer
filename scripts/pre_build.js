@@ -69,7 +69,7 @@ const config = {
 	}
 }
 
-// Export for Github actions
+// Paths printed at the end as variables to set
 const exports = {
 	ffmpeg: path.join(cwd, config.ffmpegRealname),
 	openBlas: path.join(cwd, config.openblasRealname),
